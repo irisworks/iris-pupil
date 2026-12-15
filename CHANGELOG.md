@@ -10,7 +10,7 @@ version.
 
 ### Added
 
-- `openai-chat` and `openai-responses` driver presets for OpenAI-compatible `/chat/completions` and `/responses` endpoints, with driver-held message history (`conversationState: history` on the REST driver), `OPENAI_API_KEY`-style bearer auth by env var name, a mock-agent `/v1` surface and `examples/openai-chat/`. See `docs/openai-presets.md` (IRIS-286).
+- `openai-chat` and `openai-responses` driver presets for OpenAI-compatible `/chat/completions` and `/responses` endpoints, with driver-held message history (`conversationState: history` on the REST driver), `OPENAI_API_KEY`-style bearer auth by env var name, a mock-agent `/v1` surface and `examples/openai-chat/`. `RestDriverConfig.createConversation` is now optional at the type level (still required unless `conversationState` is set). See `docs/openai-presets.md` (IRIS-286).
 - `action.yml`: a composite GitHub Action wrapping `pupil run --baseline --junit` with an updatable PR comment (counts and verdicts only), an artifact upload and `pupil run`'s exit code as pass/fail. See `docs/github-action.md` (IRIS-284).
 
 ## [0.4.0] - YYYY-MM-DD

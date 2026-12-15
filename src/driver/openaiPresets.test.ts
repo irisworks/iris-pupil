@@ -1,4 +1,7 @@
 import { createServer, type Server } from "node:http";
+import { mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createIrisMockAgent, type IrisMockAgent } from "../mock/irisMockAgent.js";
 import { runScenario } from "../runner/index.js";
@@ -188,6 +191,21 @@ describe("running scenarios with only preset and baseUrl", () => {
       expect(result.turns).toHaveLength(2);
     },
   );
+});
+
+describe("minimal YAML scenario (preset + baseUrl only)", () => {
+  it.each([OPENAI_CHAT_PRESET, OPENAI_RESPONSES_PRESET])("%s loads and runs", async (preset) => {
+    const { baseUrl } = await startStub();
+    const dir = await mkdtemp(join(tmpdir(), "pupil-openai-"));
+    const file = join(dir, "min.yaml");
+    await writeFile(
+      file,
+      `id: min-${preset}\nname: min\ndriver:\n  type: rest\n  preset: ${preset}\n  config:\n    baseUrl: ${baseUrl}\ninput: hello\nexpect:\n  assertions:\n    - type: contains\n      target: response.text\n      value: reply 1\n`,
+    );
+    const [scenario] = await loadScenarios(file);
+    const result = await runScenario(scenario, { traceSource: false });
+    expect(result.verdict).toBe(Verdict.Pass);
+  });
 });
 
 describe("examples/openai-chat against the mock agent", () => {

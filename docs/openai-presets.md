@@ -25,7 +25,8 @@ driver:
   `openai-responses` it is sent as `instructions`.
 - `apiKeyEnv`: the **name** of the env var holding the key (default `OPENAI_API_KEY`). It is sent as
   `Authorization: Bearer <value>`; with the variable unset or empty no auth header is sent, which
-  suits local servers. Never put a key in a scenario or config file.
+  suits local servers. Never put a key in a scenario or config file (a literal `bearerToken` option exists for parity with
+  `iris-http` but is not recommended).
 - `timeoutMs` (default 60000), `retries` (default 1), `headers`, `retryStatusCodes`, and an
   `overrides` block that is deep-merged over the preset (e.g. `overrides.send.body.temperature: 0`).
 
@@ -57,3 +58,6 @@ message and the number of user turns it saw:
 node dist/cli/index.js mock-agent --port 5050
 node dist/cli/index.js run examples/openai-chat
 ```
+
+The mock agent enforces bearer auth when `IRIS_API_TOKEN` is set in its environment; the OpenAI
+presets send `OPENAI_API_KEY` (or nothing), so unset `IRIS_API_TOKEN` for this walkthrough.
