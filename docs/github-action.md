@@ -58,7 +58,7 @@ jobs:
 | `working-directory` | `.`                   | Where `pupil.config.yaml` and `.pupil/` live.                                            |
 | `comment`           | `true`                | Post/update the PR comment.                                                              |
 | `comment-key`       | empty                 | One comment per key, when several jobs run Pupil on one PR.                              |
-| `github-token`      | `${{ github.token }}` | Token used for the comment.                                                              |
+| `github-token`      | `${{ github.token }}` | Token for the comment. Use the default or an app/bot token, not a PAT (see below).       |
 | `artifact-name`     | `pupil-results`       | Artifact holding `pupil-result.json` (`pupil run --json`) and `junit.xml`.               |
 
 Outputs: `exit-code` (of `pupil run`) and `result-path`.
@@ -68,7 +68,10 @@ Outputs: `exit-code` (of `pupil run`) and `result-path`.
 The first line of the comment is a hidden marker, `<!-- pupil-action:comment -->` (suffixed with
 `:<comment-key>` when set). On each push the Action lists the PR's comments, finds the one whose
 body starts with the marker **and** was written by a bot account, and edits it; if none exists it
-creates it. A person pasting the marker into their own comment is therefore ignored.
+creates it. A person pasting the marker into their own comment is therefore ignored. Because only
+bot-authored comments are matched, `github-token` must be the default `${{ github.token }}` or a
+GitHub App/bot token; a personal access token posts as a user, the comment is never found again, and
+a new one is created on every push.
 
 The comment is rendered from an allow-listed summary: counts, verdicts, scenario ids, pass-rate
 counts for repeated scenarios, quarantined scenarios (listed, but they do not gate), regressed
@@ -103,6 +106,7 @@ Nothing is persisted between workflow runs by the Action itself.
 ## Artifact and exit code
 
 `pupil-result.json` is the `pupil run --json` document (no turn transcripts or raw driver payloads),
-uploaded with `actions/upload-artifact` even when the run fails. Artifacts are readable by anyone
+but it does include score reasons and per-attempt failure reasons, which can quote agent output.
+It is uploaded with `actions/upload-artifact` even when the run fails. Artifacts are readable by anyone
 who can read the repository, so keep that in mind for private agent output. The Action's final step
 exits with `pupil run`'s exit code, so the job is red exactly when Pupil says so.
