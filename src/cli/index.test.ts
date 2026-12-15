@@ -10,6 +10,7 @@ import { createIrisMockAgent } from "../mock/irisMockAgent.js";
 import { program } from "./index.js";
 
 const cliPath = join(process.cwd(), "dist", "cli", "index.js");
+const mainPath = join(process.cwd(), "dist", "cli", "main.js");
 
 const minimalScenarioYaml = [
   "id: target-test-scenario",
@@ -128,6 +129,14 @@ async function waitForCli(child: ReturnType<typeof spawn>): Promise<{
 describe("pupil CLI", () => {
   it("exits successfully for --version", () => {
     const result = spawnSync(process.execPath, [cliPath, "--version"], { encoding: "utf-8" });
+
+    expect(result.status).toBe(0);
+    expect(result.stdout.trim()).toBe("0.1.0");
+    expect(result.stderr.trim()).toBe("");
+  });
+
+  it("exits successfully for --version through the main.js entry point", () => {
+    const result = spawnSync(process.execPath, [mainPath, "--version"], { encoding: "utf-8" });
 
     expect(result.status).toBe(0);
     expect(result.stdout.trim()).toBe("0.1.0");
