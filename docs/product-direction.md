@@ -418,7 +418,12 @@ first:
 
 Two structural rules:
 
-- **Do not build a record/replay proxy.** WireMock, mitmproxy, VCR, Polly, and MSW exist.
+- **Do not build a general record/replay proxy.** _Revised 2026-12-15 for `pupil replay`
+  (IRIS-248 to IRIS-251): the decision is to build a narrow **tool-boundary** proxy and cassettes
+  (HTTP or MCP, reached through per-tool base-URL overrides or MCP substitution), because
+  replaying real traffic needs recorded tool results and traces alone often lack them. Egress
+  and TLS interception stay out of scope, and replayed runs must carry a fixture-set identity
+  so they are never compared against live runs._ WireMock, mitmproxy, VCR, Polly, and MSW exist.
   Pupil defines the contract — tool endpoints are configurable, here is a compose fragment —
   and the agent repo owns its stubs. What _is_ Pupil-shaped is one small thing nobody else
   does: **record the fixture set identity on the run** (`RunResult.target.fixtureSet`, shipped in
