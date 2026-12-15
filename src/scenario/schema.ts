@@ -269,6 +269,7 @@ const rawScenarioSchema = z
       .gt(0, "passRate must be greater than 0")
       .max(1, "passRate must be at most 1")
       .optional(),
+    quarantine: z.boolean().optional(),
   })
   .strict()
   .refine((value) => value.input !== undefined || value.turns !== undefined, {
@@ -357,6 +358,7 @@ export function normalizeScenario(raw: unknown, sourceFile?: string): Scenario {
     invariants: scenario.invariants as InvariantCheck[],
     ...(scenario.repeat !== undefined && { repeat: scenario.repeat }),
     ...(scenario.passRate !== undefined && { passRate: scenario.passRate }),
+    ...(scenario.quarantine !== undefined && { quarantine: scenario.quarantine }),
     ...(sourceFile !== undefined && { sourceFile }),
   };
 }

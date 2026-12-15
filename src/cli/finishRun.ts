@@ -4,9 +4,13 @@ import { PupilError, type RunResult } from "../core/types.js";
 import {
   compareRuns,
   formatRunComparison,
+  computeFlakeReport,
+  DEFAULT_FLAKE_WINDOW,
   JsonRunHistoryStore,
   resolveCompareOptions,
   type CompareConfig,
+  type FlakeConfig,
+  type FlakeReport,
   type RunComparison,
 } from "../history/index.js";
 import {
@@ -14,6 +18,7 @@ import {
   buildStepSummaryMarkdown,
   countToolEvidenceSkips,
   formatJUnitXml,
+  formatQuarantineAndFlakeReport,
   formatRepeatReport,
   isStrictFailure,
 } from "./reporting.js";
@@ -27,10 +32,39 @@ export interface FinishRunOptions {
   latencyThresholdMs?: number;
   latencyThresholdPct?: number;
   compareConfig: CompareConfig | undefined;
+  /** Flake-flagging thresholds from the `flake` config block. */
+  flakeConfig?: FlakeConfig;
   /** First human-readable line printed when --json is not set (e.g. "Run <id>: pass (...)"). */
   summaryLine: (result: RunResult) => string;
   /** Noun used in the "N <noun>(s) skipped" warning, e.g. "tool assertion" or "invariant check". */
   skipNoun: string;
+}
+
+/**
+ * Flake rates from the history just written (so the current run is included).
+ * Best-effort like Langfuse enrichment: flagging flakes is advice, so a history
+ * read problem warns and never changes the run's outcome.
+ */
+async function flakeReportFor(
+  store: JsonRunHistoryStore,
+  config: FlakeConfig | undefined,
+): Promise<FlakeReport | undefined> {
+  try {
+    const entries = await store.listRuns();
+    // Look back over a generous multiple of the window: the window applies to same-target runs.
+    const recent = entries.slice(-Math.max(1, (config?.window ?? DEFAULT_FLAKE_WINDOW) * 3));
+    const runs = [];
+    for (const entry of recent) runs.push(await store.readRun(entry.runId));
+    runs.sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+    return computeFlakeReport(runs, config);
+  } catch (error) {
+    console.error(
+      `WARNING: could not compute flake rates from history: ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+    return undefined;
+  }
 }
 
 /**
@@ -49,6 +83,8 @@ export async function finishRun(result: RunResult, options: FinishRunOptions): P
       `Failed to save run history: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
+
+  const flake = await flakeReportFor(store, options.flakeConfig);
 
   let comparison: RunComparison | undefined;
   if (options.baseline) {
@@ -86,7 +122,11 @@ export async function finishRun(result: RunResult, options: FinishRunOptions): P
   const stepSummaryPath = process.env.GITHUB_STEP_SUMMARY;
   if (stepSummaryPath) {
     try {
-      await appendFile(stepSummaryPath, buildStepSummaryMarkdown(result, { comparison }), "utf-8");
+      await appendFile(
+        stepSummaryPath,
+        buildStepSummaryMarkdown(result, { comparison, flake }),
+        "utf-8",
+      );
     } catch (error) {
       console.error(
         `WARNING: failed to write the GitHub step summary to ${stepSummaryPath}: ${
@@ -103,6 +143,7 @@ export async function finishRun(result: RunResult, options: FinishRunOptions): P
           strict: options.strict,
           historyPath: stored.runPath,
           comparison,
+          flake,
           baselineRequested: options.baseline,
         }),
         null,
@@ -113,6 +154,7 @@ export async function finishRun(result: RunResult, options: FinishRunOptions): P
     console.log(`Saved run: ${stored.runPath}`);
     console.log(options.summaryLine(result));
     for (const line of formatRepeatReport(result)) console.log(line);
+    for (const line of formatQuarantineAndFlakeReport(result, flake)) console.log(line);
     const toolSkips = countToolEvidenceSkips(result);
     if (toolSkips > 0) {
       console.log(

@@ -19,6 +19,16 @@
         "run-json-output": "7da4135f9b7f8a6c8f50690789ac3835f1b742f5ce234d770ef8748357207a5a",
         "replay-diff": "1e1f4c917e219d8efcfda39e8fc7aaafad06ce39ff4990494d258adfb623812c"
       }
+    },
+    {
+      "version": "1.2",
+      "note": "1.2: additive. ScenarioResult gains optional quarantined; RunResult.summary gains optional quarantined count (quarantined scenarios are excluded from passed/failed/needsReview/errors and from the run verdict); RepeatSummary gains optional passRateCi (Wilson 95% interval); RunComparison scenarios gain optional passRate CIs, changedBehavior[] and quarantined, summary gains optional quarantined; RunJsonOutput gains optional quarantined[] and flaky[] (flake stats from history) and per-scenario quarantined. Absent means not quarantined / no interval.",
+      "hashes": {
+        "run-result": "2657e7c760ed9c38c818f3261dbe93147a9c4f566e48fa98ed7f8d018a012532",
+        "run-comparison": "7d279190db29138b188d75443696e4052a96da122b75c9d19ee7701011a31897",
+        "run-json-output": "737f42bd6f49f32be0dce9e631b0f6d3fd5a42b53c77c2ad2ceeb1ed1a64c815",
+        "replay-diff": "8223c5475c0fe7bc2cf4565d0e55baac4bd7c541300d0ea68c6cbb3652d467fb"
+      }
     }
   ]
 }

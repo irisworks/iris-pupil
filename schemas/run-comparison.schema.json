@@ -40,6 +40,10 @@
           "type": "number",
           "description": "Scenarios flagged only because their pass rate dropped; absent in comparisons from before 1.1."
         },
+        "quarantined": {
+          "type": "number",
+          "description": "Scenarios skipped from regression gating because the current result is quarantined."
+        },
         "unchanged": {
           "type": "number"
         },
@@ -116,6 +120,24 @@
           "type": "boolean",
           "description": "True when the pass-rate drop alone (verdicts notwithstanding) is a regression."
         },
+        "beforePassRateCi": {
+          "$ref": "#/definitions/ConfidenceInterval",
+          "description": "95% intervals on the pass rates above, so a verdict reads as evidence rather than a bare number."
+        },
+        "afterPassRateCi": {
+          "$ref": "#/definitions/ConfidenceInterval"
+        },
+        "changedBehavior": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/BehaviorChange"
+          },
+          "description": "Scores that changed pass/fail standing, named. Absent when none did."
+        },
+        "quarantined": {
+          "type": "boolean",
+          "description": "The current result is quarantined: reported here, but never a regression."
+        },
         "metrics": {
           "type": "array",
           "items": {
@@ -161,6 +183,52 @@
         "error"
       ],
       "description": "Final outcome for an assertion, scenario, or full run."
+    },
+    "ConfidenceInterval": {
+      "type": "object",
+      "properties": {
+        "low": {
+          "type": "number"
+        },
+        "high": {
+          "type": "number"
+        },
+        "level": {
+          "type": "number",
+          "description": "Coverage, e.g. 0.95."
+        }
+      },
+      "required": [
+        "low",
+        "high",
+        "level"
+      ],
+      "description": "Two-sided confidence interval on a proportion, as fractions in [0, 1]."
+    },
+    "BehaviorChange": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Score name, e.g. `tool_called:search` or `repeat:pass_rate`."
+        },
+        "before": {
+          "$ref": "#/definitions/Verdict",
+          "description": "Absent when the score did not exist in the base run."
+        },
+        "after": {
+          "$ref": "#/definitions/Verdict",
+          "description": "Absent when the score no longer exists."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Reason the current run gave for the score."
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "description": "One score whose pass/fail standing differs between the two runs: the behaviour that changed."
     },
     "MetricDelta": {
       "type": "object",
@@ -224,5 +292,5 @@
   },
   "$id": "https://github.com/irisworks/iris-pupil/schemas/run-comparison.schema.json",
   "title": "RunComparison",
-  "x-pupil-schema-version": "1.1"
+  "x-pupil-schema-version": "1.2"
 }

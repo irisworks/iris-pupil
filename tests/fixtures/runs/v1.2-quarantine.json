@@ -1,0 +1,106 @@
+{
+  "schemaVersion": "1.2",
+  "runId": "7c2e9b10-2222-4b33-8d11-iris-287-quarantine",
+  "verdict": "pass",
+  "results": [
+    {
+      "scenarioId": "iris-stable",
+      "scenarioName": "Stable greeting",
+      "verdict": "pass",
+      "scores": [
+        {
+          "name": "assertion:contains:response.text",
+          "verdict": "pass",
+          "reason": "Expected response.text to contain hello",
+          "metadata": {}
+        }
+      ],
+      "turns": [],
+      "startedAt": "2026-12-16T09:00:00.000Z",
+      "completedAt": "2026-12-16T09:00:01.000Z",
+      "metrics": { "turns": 1, "latency_ms": 900 }
+    },
+    {
+      "scenarioId": "iris-flaky-booking",
+      "scenarioName": "Flaky booking reply (quarantined)",
+      "verdict": "fail",
+      "quarantined": true,
+      "scores": [
+        {
+          "name": "tool_called:calendar.create",
+          "verdict": "fail",
+          "reason": "Tool calendar.create was not called",
+          "metadata": {}
+        },
+        {
+          "name": "repeat:pass_rate",
+          "verdict": "fail",
+          "reason": "3/5 runs passed (60%, 95% CI 23.1%-88.2%), required 80%",
+          "value": 0.6,
+          "metadata": { "requiredPassRate": 0.8, "runs": 5, "passed": 3 }
+        }
+      ],
+      "turns": [],
+      "startedAt": "2026-12-16T09:00:01.000Z",
+      "completedAt": "2026-12-16T09:00:09.000Z",
+      "metrics": { "turns": 1, "latency_ms": 1500, "repeat_runs": 5, "pass_rate": 0.6 },
+      "attempts": [
+        {
+          "attempt": 1,
+          "verdict": "pass",
+          "startedAt": "2026-12-16T09:00:01.000Z",
+          "completedAt": "2026-12-16T09:00:02.000Z",
+          "latencyMs": 1400,
+          "infraRetries": 0
+        },
+        {
+          "attempt": 2,
+          "verdict": "fail",
+          "startedAt": "2026-12-16T09:00:02.000Z",
+          "completedAt": "2026-12-16T09:00:04.000Z",
+          "latencyMs": 1600,
+          "infraRetries": 0,
+          "reason": "Tool calendar.create was not called"
+        },
+        {
+          "attempt": 3,
+          "verdict": "pass",
+          "startedAt": "2026-12-16T09:00:04.000Z",
+          "completedAt": "2026-12-16T09:00:05.000Z",
+          "latencyMs": 1500,
+          "infraRetries": 0
+        },
+        {
+          "attempt": 4,
+          "verdict": "fail",
+          "startedAt": "2026-12-16T09:00:05.000Z",
+          "completedAt": "2026-12-16T09:00:07.000Z",
+          "latencyMs": 1700,
+          "infraRetries": 0,
+          "reason": "Tool calendar.create was not called"
+        },
+        {
+          "attempt": 5,
+          "verdict": "pass",
+          "startedAt": "2026-12-16T09:00:07.000Z",
+          "completedAt": "2026-12-16T09:00:09.000Z",
+          "latencyMs": 1500,
+          "infraRetries": 0
+        }
+      ],
+      "repeat": {
+        "runs": 5,
+        "passed": 3,
+        "passRate": 0.6,
+        "passRateCi": { "low": 0.231, "high": 0.882, "level": 0.95 },
+        "requiredPassRate": 0.8,
+        "latencyMs": { "p50": 1500, "p95": 1700 }
+      }
+    }
+  ],
+  "startedAt": "2026-12-16T09:00:00.000Z",
+  "completedAt": "2026-12-16T09:00:09.000Z",
+  "summary": { "total": 2, "passed": 1, "failed": 0, "needsReview": 0, "errors": 0, "quarantined": 1 },
+  "metadata": {},
+  "target": { "system": "iris", "mode": "driven", "fixtureSet": "stubbed" }
+}

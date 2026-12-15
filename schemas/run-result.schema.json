@@ -41,6 +41,10 @@
         },
         "errors": {
           "type": "number"
+        },
+        "quarantined": {
+          "type": "number",
+          "description": "Quarantined scenarios. They are counted here and in `total` only, never in passed/failed/needsReview/errors. Absent means none (or a run from before 1.2)."
         }
       },
       "required": [
@@ -130,6 +134,10 @@
         "repeat": {
           "$ref": "#/definitions/RepeatSummary",
           "description": "Pass-rate aggregate over `attempts`; absent exactly when `attempts` is."
+        },
+        "quarantined": {
+          "type": "boolean",
+          "description": "True when the scenario is quarantined: `verdict` is the real outcome, but it does not gate. Absent means not quarantined."
         },
         "sourceFile": {
           "type": "string"
@@ -285,6 +293,10 @@
           "type": "number",
           "description": "passed / runs."
         },
+        "passRateCi": {
+          "$ref": "#/definitions/ConfidenceInterval",
+          "description": "Wilson interval on `passRate`. Readers compute it from passed/runs when absent."
+        },
         "requiredPassRate": {
           "type": "number",
           "description": "The pass rate the scenario had to reach to pass the gate."
@@ -309,6 +321,27 @@
         "latencyMs"
       ],
       "description": "Aggregate of a repeated scenario. Present only when more than one repetition ran; readers treat its absence as a single run (n = 1)."
+    },
+    "ConfidenceInterval": {
+      "type": "object",
+      "properties": {
+        "low": {
+          "type": "number"
+        },
+        "high": {
+          "type": "number"
+        },
+        "level": {
+          "type": "number",
+          "description": "Coverage, e.g. 0.95."
+        }
+      },
+      "required": [
+        "low",
+        "high",
+        "level"
+      ],
+      "description": "Two-sided confidence interval on a proportion, as fractions in [0, 1]."
     },
     "RepeatPercentiles": {
       "type": "object",
@@ -356,5 +389,5 @@
   },
   "$id": "https://github.com/irisworks/iris-pupil/schemas/run-result.schema.json",
   "title": "RunResult",
-  "x-pupil-schema-version": "1.1"
+  "x-pupil-schema-version": "1.2"
 }

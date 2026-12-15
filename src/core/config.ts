@@ -95,6 +95,15 @@ const compareConfigSchema = z
   .strict()
   .default({});
 
+const flakeConfigSchema = z
+  .object({
+    window: z.coerce.number().int().positive().optional(),
+    minOutcomes: z.coerce.number().int().min(2).optional(),
+    threshold: z.coerce.number().min(0).max(1).optional(),
+  })
+  .strict()
+  .default({});
+
 const invariantConfigSchema = z
   .object({
     file: z.string().min(1).optional(),
@@ -162,6 +171,14 @@ const profileCompareConfigSchema = z
   })
   .strict();
 
+const profileFlakeConfigSchema = z
+  .object({
+    window: templatableNumber.optional(),
+    minOutcomes: templatableNumber.optional(),
+    threshold: templatableNumber.optional(),
+  })
+  .strict();
+
 const profileInvariantConfigSchema = z
   .object({
     file: z.string().min(1).optional(),
@@ -220,6 +237,7 @@ const profileConfigSchema = z
     judge: profileJudgeConfigSchema.optional(),
     target: profileTargetConfigSchema.optional(),
     compare: profileCompareConfigSchema.optional(),
+    flake: profileFlakeConfigSchema.optional(),
     invariants: profileInvariantConfigSchema.optional(),
     observe: profileObserveConfigSchema.optional(),
   })
@@ -236,6 +254,7 @@ const pupilConfigSchema = z
     judge: judgeConfigSchema,
     target: targetConfigSchema,
     compare: compareConfigSchema,
+    flake: flakeConfigSchema,
     invariants: invariantConfigSchema.optional(),
     observe: observeConfigSchema.optional(),
     profiles: z.record(profileConfigSchema).default({}),

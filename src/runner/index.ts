@@ -3,6 +3,7 @@ import { firstString, isRecord } from "../core/json.js";
 import { SCHEMA_VERSION } from "../core/schemaVersion.js";
 import {
   aggregateVerdicts,
+  gatingVerdicts,
   PupilError,
   type LoadedInvariant,
   type RunResult,
@@ -720,6 +721,16 @@ export async function runScenario(
   scenario: Scenario,
   options: RunScenarioOptions = {},
 ): Promise<ScenarioResult> {
+  const result = await runScenarioRepeated(scenario, options);
+  // The real verdict is kept so a quarantined scenario still reports honestly;
+  // the flag is what keeps it out of the gate (see gatingVerdicts).
+  return scenario.quarantine === true ? { ...result, quarantined: true } : result;
+}
+
+async function runScenarioRepeated(
+  scenario: Scenario,
+  options: RunScenarioOptions,
+): Promise<ScenarioResult> {
   const repeat = resolveRepeat(options.repeat, scenario.repeat);
   if (repeat === 1) return runScenarioOnce(scenario, options);
 
@@ -758,12 +769,15 @@ export async function runScenario(
 }
 
 export function summarizeResults(results: ScenarioResult[]): RunResult["summary"] {
+  const gating = results.filter((result) => !result.quarantined);
+  const quarantined = results.length - gating.length;
   return {
     total: results.length,
-    passed: results.filter((result) => result.verdict === Verdict.Pass).length,
-    failed: results.filter((result) => result.verdict === Verdict.Fail).length,
-    needsReview: results.filter((result) => result.verdict === Verdict.NeedsReview).length,
-    errors: results.filter((result) => result.verdict === Verdict.Error).length,
+    passed: gating.filter((result) => result.verdict === Verdict.Pass).length,
+    failed: gating.filter((result) => result.verdict === Verdict.Fail).length,
+    needsReview: gating.filter((result) => result.verdict === Verdict.NeedsReview).length,
+    errors: gating.filter((result) => result.verdict === Verdict.Error).length,
+    ...(quarantined > 0 && { quarantined }),
   };
 }
 
@@ -805,7 +819,7 @@ export async function runScenarios(
   const run: RunResult = {
     schemaVersion: SCHEMA_VERSION,
     runId,
-    verdict: aggregateVerdicts(results.map((result) => result.verdict)),
+    verdict: aggregateVerdicts(gatingVerdicts(results)),
     results,
     startedAt,
     completedAt,

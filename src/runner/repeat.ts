@@ -1,3 +1,4 @@
+import { formatInterval, wilsonInterval } from "../core/stats.js";
 import {
   PupilError,
   Verdict,
@@ -83,6 +84,7 @@ export function summarizeAttempts(
     runs: attempts.length,
     passed,
     passRate: passed / attempts.length,
+    passRateCi: wilsonInterval(passed, attempts.length),
     requiredPassRate,
     latencyMs: percentiles(attempts.map((attempt) => attempt.latencyMs)),
     ...(costs.length > 0 && {
@@ -126,7 +128,8 @@ function formatRate(rate: number): string {
 }
 
 export function describeSummary(summary: RepeatSummary): string {
-  return `${summary.passed}/${summary.runs} runs passed (${formatRate(summary.passRate)}), required ${formatRate(summary.requiredPassRate)}`;
+  const ci = summary.passRateCi ? `, ${formatInterval(summary.passRateCi)}` : "";
+  return `${summary.passed}/${summary.runs} runs passed (${formatRate(summary.passRate)}${ci}), required ${formatRate(summary.requiredPassRate)}`;
 }
 
 /**

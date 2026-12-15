@@ -1,5 +1,12 @@
 import { SCHEMA_VERSION } from "../core/schemaVersion.js";
-import { Verdict, verdictSeverity, type RunResult, type ScenarioResult } from "../core/types.js";
+import { formatInterval, wilsonInterval } from "../core/stats.js";
+import {
+  Verdict,
+  verdictSeverity,
+  type ConfidenceInterval,
+  type RunResult,
+  type ScenarioResult,
+} from "../core/types.js";
 import type { TargetIdentity } from "../core/types.js";
 
 export type ScenarioComparisonStatus =
@@ -21,6 +28,18 @@ export interface MetricDelta {
   threshold?: number;
 }
 
+/** One score whose pass/fail standing differs between the two runs: the behaviour that changed. */
+export interface BehaviorChange {
+  /** Score name, e.g. `tool_called:search` or `repeat:pass_rate`. */
+  name: string;
+  /** Absent when the score did not exist in the base run. */
+  before?: Verdict;
+  /** Absent when the score no longer exists. */
+  after?: Verdict;
+  /** Reason the current run gave for the score. */
+  reason?: string;
+}
+
 export interface ScenarioComparison {
   scenarioId: string;
   scenarioName?: string;
@@ -34,6 +53,13 @@ export interface ScenarioComparison {
   afterRuns?: number;
   /** True when the pass-rate drop alone (verdicts notwithstanding) is a regression. */
   passRateRegression?: boolean;
+  /** 95% intervals on the pass rates above, so a verdict reads as evidence rather than a bare number. */
+  beforePassRateCi?: ConfidenceInterval;
+  afterPassRateCi?: ConfidenceInterval;
+  /** Scores that changed pass/fail standing, named. Absent when none did. */
+  changedBehavior?: BehaviorChange[];
+  /** The current result is quarantined: reported here, but never a regression. */
+  quarantined?: boolean;
   metrics: MetricDelta[];
   regression: boolean;
   reasons: string[];
@@ -52,6 +78,8 @@ export interface RunComparison {
     metricRegressions: number;
     /** Scenarios flagged only because their pass rate dropped; absent in comparisons from before 1.1. */
     passRateRegressions?: number;
+    /** Scenarios skipped from regression gating because the current result is quarantined. */
+    quarantined?: number;
   };
 }
 
@@ -72,15 +100,21 @@ export const DEFAULT_PASS_RATE_DROP_THRESHOLD = 0.2;
 interface PassRateSample {
   rate: number;
   runs: number;
+  ci: ConfidenceInterval;
 }
 
 /** Legacy and single-run results have no `repeat`; they are n = 1 with a rate of 0 or 1. */
 function passRateOf(result: ScenarioResult | undefined): PassRateSample | undefined {
   if (!result) return undefined;
   if (result.repeat && result.repeat.runs > 0) {
-    return { rate: result.repeat.passRate, runs: result.repeat.runs };
+    return {
+      rate: result.repeat.passRate,
+      runs: result.repeat.runs,
+      ci: result.repeat.passRateCi ?? wilsonInterval(result.repeat.passed, result.repeat.runs),
+    };
   }
-  return { rate: isPassing(result.verdict) ? 1 : 0, runs: 1 };
+  const passed = isPassing(result.verdict) ? 1 : 0;
+  return { rate: passed, runs: 1, ci: wilsonInterval(passed, 1) };
 }
 
 function formatPercent(rate: number): string {
@@ -105,7 +139,7 @@ function detectPassRateRegression(
       regression: true,
       reason: `Pass rate dropped from ${formatPercent(before.rate)} (n=${before.runs}) to ${formatPercent(
         after.rate,
-      )} (n=${after.runs}), beyond threshold ${formatPercent(threshold)}`,
+      )} (n=${after.runs}, ${formatInterval(after.ci)}), beyond threshold ${formatPercent(threshold)}`,
     };
   }
   return { regression: false };
@@ -113,6 +147,45 @@ function detectPassRateRegression(
 
 function isPassing(verdict: Verdict | undefined): boolean {
   return verdict !== undefined && verdictSeverity(verdict) <= verdictSeverity(Verdict.Pass);
+}
+
+function scoreMap(
+  result: ScenarioResult | undefined,
+): Map<string, ScenarioResult["scores"][number]> {
+  return new Map((result?.scores ?? []).map((score) => [score.name, score]));
+}
+
+/**
+ * Scores that crossed the pass/fail line between the runs. Skips count as
+ * passing (same severity), so a score that merely skipped is not "changed".
+ */
+function detectBehaviorChanges(
+  before: ScenarioResult | undefined,
+  after: ScenarioResult | undefined,
+): BehaviorChange[] {
+  if (!before || !after) return [];
+  const beforeScores = scoreMap(before);
+  const afterScores = scoreMap(after);
+  const names = [...new Set([...beforeScores.keys(), ...afterScores.keys()])].sort();
+  const changes: BehaviorChange[] = [];
+  for (const name of names) {
+    const b = beforeScores.get(name);
+    const a = afterScores.get(name);
+    // A score present on only one side counts as passing on the missing side.
+    if (isPassing(b?.verdict ?? Verdict.Pass) === isPassing(a?.verdict ?? Verdict.Pass)) continue;
+    changes.push({
+      name,
+      ...(b && { before: b.verdict }),
+      ...(a && { after: a.verdict }),
+      ...((a?.reason ?? b?.reason) !== undefined && { reason: a?.reason ?? b?.reason }),
+    });
+  }
+  return changes;
+}
+
+function describeBehaviorChange(change: BehaviorChange): string {
+  const detail = change.reason ? ` (${change.reason})` : "";
+  return `${change.name}: ${change.before ?? "absent"} -> ${change.after ?? "absent"}${detail}`;
 }
 
 function scenarioStatus(
@@ -251,16 +324,25 @@ export function compareRuns(
     // A verdict regression already says the gate flipped; the rate reason is only
     // added when the rate dropped under an unchanged (or still-failing) verdict.
     const passRateRegression = rate.regression && status !== "regressed";
+    const changedBehavior = detectBehaviorChanges(before, after);
+    const degraded = changedBehavior.filter((change) => !isPassing(change.after));
     const reasons = [
       ...(status === "regressed"
         ? [`Verdict regressed from ${before?.verdict} to ${after?.verdict}`]
         : []),
       ...(passRateRegression && rate.reason ? [rate.reason] : []),
+      // Name what changed, not just that a number moved.
+      ...(status === "regressed" || passRateRegression
+        ? degraded.map((change) => `Behavior changed: ${describeBehaviorChange(change)}`)
+        : []),
       ...metricRegressions.map(
         (metric) =>
           `${metric.metric} increased by ${metric.delta} beyond threshold ${metric.threshold}`,
       ),
     ];
+    const quarantined = after?.quarantined === true;
+    const wouldRegress =
+      status === "regressed" || passRateRegression || metricRegressions.length > 0;
 
     return {
       scenarioId,
@@ -273,11 +355,17 @@ export function compareRuns(
         afterPassRate: afterRate?.rate,
         beforeRuns: beforeRate?.runs,
         afterRuns: afterRate?.runs,
+        ...(beforeRate && { beforePassRateCi: beforeRate.ci }),
+        ...(afterRate && { afterPassRateCi: afterRate.ci }),
       }),
       ...(passRateRegression && { passRateRegression }),
+      ...(changedBehavior.length > 0 && { changedBehavior }),
+      ...(quarantined && { quarantined }),
       metrics,
-      regression: status === "regressed" || passRateRegression || metricRegressions.length > 0,
-      reasons,
+      // A quarantined scenario is reported in full but never gates.
+      regression: wouldRegress && !quarantined,
+      reasons:
+        quarantined && wouldRegress ? [`Quarantined (not gating): ${reasons.join("; ")}`] : reasons,
     };
   });
 
@@ -290,9 +378,11 @@ export function compareRuns(
     removed: 0,
     metricRegressions: 0,
     passRateRegressions: 0,
+    quarantined: 0,
   };
   for (const scenario of scenarios) {
     summary[scenario.status] += 1;
+    if (scenario.quarantined) summary.quarantined += 1;
     summary.metricRegressions += scenario.metrics.filter((metric) => metric.regression).length;
     if (scenario.passRateRegression) summary.passRateRegressions += 1;
   }
@@ -405,7 +495,11 @@ export function formatRunComparison(comparison: RunComparison): string {
   ];
 
   for (const scenario of comparison.scenarios) {
-    const marker = scenario.regression ? "REGRESSION" : scenario.status.toUpperCase();
+    const marker = scenario.regression
+      ? "REGRESSION"
+      : scenario.quarantined
+        ? `QUARANTINED ${scenario.status.toUpperCase()}`
+        : scenario.status.toUpperCase();
     lines.push(
       `${marker} ${scenario.scenarioId}: ${scenario.beforeVerdict ?? "<missing>"} -> ${
         scenario.afterVerdict ?? "<missing>"
@@ -419,8 +513,15 @@ export function formatRunComparison(comparison: RunComparison): string {
         )}`,
       );
     }
+    if (scenario.afterPassRateCi) {
+      lines.push(`  ${formatInterval(scenario.afterPassRateCi)} on the current pass rate`);
+    }
+    if (scenario.quarantined) lines.push("  QUARANTINED: reported but not gating");
     for (const reason of scenario.reasons) {
       lines.push(`  reason: ${reason}`);
+    }
+    for (const change of scenario.changedBehavior ?? []) {
+      lines.push(`  behavior: ${describeBehaviorChange(change)}`);
     }
     for (const metric of scenario.metrics) {
       const suffix = metric.regression ? " regression" : "";

@@ -6,6 +6,7 @@ import { Command, CommanderError, InvalidArgumentError } from "commander";
 import { loadPupilConfig, type PupilConfig } from "../core/config.js";
 import {
   aggregateVerdicts,
+  gatingVerdicts,
   PupilError,
   type Scenario,
   type TargetIdentity,
@@ -13,6 +14,9 @@ import {
 } from "../core/types.js";
 import {
   compareRuns,
+  computeFlakeReport,
+  formatFlakeLine,
+  type FlakeConfig,
   formatRunComparison,
   JsonRunHistoryStore,
   resolveCompareOptions,
@@ -363,6 +367,7 @@ program
         latencyThresholdMs: options.latencyThresholdMs,
         latencyThresholdPct: options.latencyThresholdPct,
         compareConfig: config.compare,
+        flakeConfig: config.flake,
         summaryLine: (result) =>
           `Run ${result.runId}: ${result.verdict} (${result.summary.passed}/${result.summary.total} passed, ${result.summary.errors} errors)`,
         skipNoun: "tool assertion",
@@ -508,6 +513,7 @@ program
         latencyThresholdMs: options.latencyThresholdMs,
         latencyThresholdPct: options.latencyThresholdPct,
         compareConfig: config.compare,
+        flakeConfig: config.flake,
         summaryLine: (result) =>
           `Observed population "${population}": ${result.verdict} (${trajectories.length} trace${
             trajectories.length === 1 ? "" : "s"
@@ -537,6 +543,97 @@ program
       );
     }
   });
+
+program
+  .command("flaky")
+  .description(
+    "Show per-scenario flake rates from run history and flag scenarios for quarantine review.",
+  )
+  .option("--config <path>", "Path to a Pupil config file (default: pupil.config.yaml)")
+  .option("--profile <name>", "Environment profile from pupil.config.yaml")
+  .option("--history-dir <dir>", "Directory for JSON run history")
+  .option(
+    "--window <runs>",
+    "Most recent same-target runs to consider (config flake.window)",
+    (v) => parsePositiveInteger(v, "window"),
+  )
+  .option(
+    "--min-outcomes <n>",
+    "Fewest pass/fail outcomes before a scenario can be flaky (config flake.minOutcomes)",
+    (v) => parsePositiveInteger(v, "min-outcomes"),
+  )
+  .option(
+    "--threshold <rate>",
+    "Flip rate in [0, 1] at or above which a scenario is flagged (config flake.threshold)",
+    (value) => {
+      const parsed = Number(value);
+      if (!Number.isFinite(parsed) || parsed < 0 || parsed > 1) {
+        throw new InvalidArgumentError("threshold must be a number between 0 and 1");
+      }
+      return parsed;
+    },
+  )
+  .option("--all", "List every scenario, not just those with differing outcomes", false)
+  .option("--json", "Emit the flake report as JSON on stdout", false)
+  .action(
+    async (options: {
+      config?: string;
+      profile?: string;
+      historyDir?: string;
+      window?: number;
+      minOutcomes?: number;
+      threshold?: number;
+      all: boolean;
+      json: boolean;
+    }) => {
+      let flakeConfig: FlakeConfig = {};
+      let historyDir = options.historyDir;
+      try {
+        const config = await loadPupilConfig(configLoadOptions(options));
+        flakeConfig = config.flake;
+        historyDir ??= config.history.dir;
+      } catch (error) {
+        // Same rule as the other read-only commands: an unreadable ambient config degrades.
+        if (options.config !== undefined || options.profile !== undefined) throw error;
+        console.error(
+          `WARNING: ignoring unreadable Pupil config: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+      const store = new JsonRunHistoryStore({ dir: historyDir ?? DEFAULT_HISTORY_DIR });
+      const runs = [];
+      for (const entry of await store.listRuns()) runs.push(await store.readRun(entry.runId));
+      runs.sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+      const report = computeFlakeReport(runs, {
+        ...flakeConfig,
+        ...(options.window !== undefined && { window: options.window }),
+        ...(options.minOutcomes !== undefined && { minOutcomes: options.minOutcomes }),
+        ...(options.threshold !== undefined && { threshold: options.threshold }),
+      });
+      const shown = report.scenarios.filter((stats) => options.all || stats.flips > 0);
+
+      if (options.json) {
+        console.log(JSON.stringify({ ...report, scenarios: shown }, null, 2));
+        return;
+      }
+      if (report.runsConsidered === 0) {
+        console.log("No saved runs found.");
+        return;
+      }
+      console.log(
+        `Flake rates over the last ${report.runsConsidered} run${report.runsConsidered === 1 ? "" : "s"} (flag at >= ${Math.round(report.threshold * 1000) / 10}% over >= ${report.minOutcomes} outcomes)`,
+      );
+      if (shown.length === 0) console.log("No scenarios with differing outcomes.");
+      for (const stats of shown) {
+        console.log(`${stats.flaky ? "FLAKY " : "      "}${formatFlakeLine(stats)}`);
+      }
+      const review = shown.filter((stats) => stats.quarantineReview);
+      if (review.length > 0) {
+        console.log(
+          `${review.length} scenario${review.length === 1 ? "" : "s"} flagged for quarantine review: add \`quarantine: true\` to the scenario to keep it running without gating.`,
+        );
+      }
+    },
+  );
 
 program
   .command("report")
@@ -674,7 +771,7 @@ program
       };
 
       scenario.verdict = aggregateVerdicts(scenario.scores.map((current) => current.verdict));
-      run.verdict = aggregateVerdicts(run.results.map((result) => result.verdict));
+      run.verdict = aggregateVerdicts(gatingVerdicts(run.results));
       run.summary = summarizeResults(run.results);
       await store.updateRun(run);
 

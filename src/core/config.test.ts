@@ -26,6 +26,7 @@ describe("loadPupilConfig", () => {
       judge: {},
       target: {},
       compare: {},
+      flake: {},
       profiles: {},
     });
   });

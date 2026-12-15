@@ -32,6 +32,10 @@
         },
         "errors": {
           "type": "number"
+        },
+        "quarantined": {
+          "type": "number",
+          "description": "Quarantined scenarios. They are counted here and in `total` only, never in passed/failed/needsReview/errors. Absent means none (or a run from before 1.2)."
         }
       },
       "required": [
@@ -56,6 +60,20 @@
     },
     "toolEvidenceSkips": {
       "type": "number"
+    },
+    "quarantined": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/RunJsonQuarantined"
+      },
+      "description": "Scenarios that ran but did not gate; present only when there are any."
+    },
+    "flaky": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/ScenarioFlakeStats"
+      },
+      "description": "Scenarios flagged flaky from run history; present only when there are any. Never affects the exit code."
     }
   },
   "required": [
@@ -114,6 +132,10 @@
             "$ref": "#/definitions/ScenarioAttempt"
           },
           "description": "Every repetition, in order; present exactly when `repeat` is."
+        },
+        "quarantined": {
+          "type": "boolean",
+          "description": "True when the scenario is quarantined: reported here but excluded from the gate."
         }
       },
       "required": [
@@ -158,6 +180,10 @@
           "type": "number",
           "description": "passed / runs."
         },
+        "passRateCi": {
+          "$ref": "#/definitions/ConfidenceInterval",
+          "description": "Wilson interval on `passRate`. Readers compute it from passed/runs when absent."
+        },
         "requiredPassRate": {
           "type": "number",
           "description": "The pass rate the scenario had to reach to pass the gate."
@@ -182,6 +208,27 @@
         "latencyMs"
       ],
       "description": "Aggregate of a repeated scenario. Present only when more than one repetition ran; readers treat its absence as a single run (n = 1)."
+    },
+    "ConfidenceInterval": {
+      "type": "object",
+      "properties": {
+        "low": {
+          "type": "number"
+        },
+        "high": {
+          "type": "number"
+        },
+        "level": {
+          "type": "number",
+          "description": "Coverage, e.g. 0.95."
+        }
+      },
+      "required": [
+        "low",
+        "high",
+        "level"
+      ],
+      "description": "Two-sided confidence interval on a proportion, as fractions in [0, 1]."
     },
     "RepeatPercentiles": {
       "type": "object",
@@ -289,6 +336,10 @@
                   "type": "number",
                   "description": "Scenarios flagged only because their pass rate dropped; absent in comparisons from before 1.1."
                 },
+                "quarantined": {
+                  "type": "number",
+                  "description": "Scenarios skipped from regression gating because the current result is quarantined."
+                },
                 "unchanged": {
                   "type": "number"
                 },
@@ -349,9 +400,95 @@
           ]
         }
       ]
+    },
+    "RunJsonQuarantined": {
+      "type": "object",
+      "properties": {
+        "scenarioId": {
+          "type": "string"
+        },
+        "verdict": {
+          "$ref": "#/definitions/Verdict",
+          "description": "The real verdict, which did NOT affect the run verdict or exit code."
+        },
+        "reason": {
+          "type": "string",
+          "description": "First non-passing score's reason, when the scenario did not pass."
+        }
+      },
+      "required": [
+        "scenarioId",
+        "verdict"
+      ],
+      "description": "A quarantined scenario, listed explicitly so quarantine is never silent."
+    },
+    "ScenarioFlakeStats": {
+      "type": "object",
+      "properties": {
+        "scenarioId": {
+          "type": "string"
+        },
+        "scenarioName": {
+          "type": "string"
+        },
+        "outcomes": {
+          "type": "number",
+          "description": "Pass/fail outcomes considered. Repetitions count individually; errors and skips are excluded."
+        },
+        "passes": {
+          "type": "number"
+        },
+        "failures": {
+          "type": "number"
+        },
+        "passRate": {
+          "type": "number"
+        },
+        "passRateCi": {
+          "$ref": "#/definitions/ConfidenceInterval"
+        },
+        "flips": {
+          "type": "number",
+          "description": "Pass<->fail transitions between consecutive outcomes."
+        },
+        "flakeRate": {
+          "type": "number",
+          "description": "flips / (outcomes - 1): 0 for a stable scenario, 1 when every outcome differs from the last."
+        },
+        "runs": {
+          "type": "number",
+          "description": "Runs (not repetitions) the scenario appeared in."
+        },
+        "flaky": {
+          "type": "boolean",
+          "description": "Outcomes differ, enough of them were seen, and the flake rate reached the threshold."
+        },
+        "quarantineReview": {
+          "type": "boolean",
+          "description": "Flaky and not yet quarantined: a human should decide whether to quarantine it."
+        },
+        "quarantined": {
+          "type": "boolean",
+          "description": "Whether the most recent result carried the quarantine flag."
+        }
+      },
+      "required": [
+        "scenarioId",
+        "outcomes",
+        "passes",
+        "failures",
+        "passRate",
+        "passRateCi",
+        "flips",
+        "flakeRate",
+        "runs",
+        "flaky",
+        "quarantineReview",
+        "quarantined"
+      ]
     }
   },
   "$id": "https://github.com/irisworks/iris-pupil/schemas/run-json-output.schema.json",
   "title": "RunJsonOutput",
-  "x-pupil-schema-version": "1.1"
+  "x-pupil-schema-version": "1.2"
 }

@@ -5,6 +5,7 @@ import { normalizeRunResult } from "./load.js";
 
 export * from "./compare.js";
 export * from "./compareOptions.js";
+export * from "./flake.js";
 export * from "./load.js";
 
 export interface RunIndexEntry {
