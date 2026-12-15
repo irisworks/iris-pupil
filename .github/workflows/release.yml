@@ -1,0 +1,86 @@
+name: Release
+
+# Publishing is always a deliberate act. The only triggers are:
+#   - pushing a semver tag (v0.4.0, v0.5.0-rc.1, ...), or
+#   - running this workflow by hand, which is a dry run and never publishes.
+# Nothing publishes on a push to main, a merge, or a schedule.
+# Steps and cadence: RELEASING.md. Required repository secret: NPM_TOKEN.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag name to rehearse, e.g. v0.4.0. Dry run on main: checks everything, publishes nothing"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'irisworks/iris-pupil'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write # npm provenance
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # A real release builds the tag; a rehearsal builds main (the tag need not exist).
+          ref: ${{ github.event_name == 'push' && github.ref || 'main' }}
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+          cache: npm
+
+      - name: Guard (semver tag, matches package.json, has a CHANGELOG section)
+        run: node scripts/check-release.mjs "$TAG"
+
+      - name: Guard (tagged commit is on main)
+        run: |
+          git fetch --quiet origin main
+          git merge-base --is-ancestor HEAD origin/main \
+            || { echo "::error::$TAG is not on main; release from a merged commit"; exit 1; }
+
+      - name: Guard (version is not already on npm)
+        run: |
+          VERSION="${TAG#v}"
+          if out="$(npm view "@irisworks/pupil@$VERSION" version 2>&1)"; then
+            echo "::error::@irisworks/pupil@$VERSION is already on npm"; exit 1
+          fi
+          # Only "not found" is fine; any other failure (network, auth) stops here.
+          echo "$out" | grep -q E404 || { echo "::error::npm view failed: $out"; exit 1; }
+
+      - name: Install
+        run: npm ci
+
+      - name: Check
+        run: npm run check
+
+      - name: Publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          # `npm publish` runs prepack -> npm run build, which embeds the commit
+          # (GITHUB_SHA) that `pupil --version` reports.
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "Dry run: nothing is published."
+            npm publish --dry-run --provenance --access public
+          else
+            npm publish --provenance --access public
+          fi

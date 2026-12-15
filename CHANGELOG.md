@@ -1,0 +1,46 @@
+# Changelog
+
+All notable changes to `@irisworks/pupil` are recorded here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project follows
+[Semantic Versioning](https://semver.org/). Result and diff document shapes carry their own
+`schemaVersion` (see `schemas/schema-history.json`), which moves independently of the package
+version.
+
+## [Unreleased]
+
+## [0.4.0] - YYYY-MM-DD
+
+First published release. Everything below was built before publishing; the repository version had
+stayed at 0.1.0. The release-prep PR sets the date (see `RELEASING.md`).
+
+### Added
+
+- `pupil` CLI: `validate`, `discover`, `run`, `list`, `report`, `baseline`, `compare`, `score`,
+  `observe`, `mock-agent`.
+- YAML scenario schema and loader; IRIS-compatible mock HTTP agent for local tests.
+- Generic REST driver with a template engine and the `iris-http` preset; driver precedence of
+  config < scenario < CLI flags.
+- Scenario runner with text, jsonpath, tool (`tool_called`, `tool_not_called`, `tool_call_count`,
+  `tool_order`, `tool_args`) assertions and metric thresholds.
+- Langfuse trace enrichment (cost, tokens, tool calls) with `traceparent` correlation and a
+  session-poll fallback; pluggable `TraceSource`.
+- JSON run history, baselines, regression comparison and target-identity checks (`compare` exit
+  code 2 on a hard mismatch).
+- CI gating: `--baseline`, `--strict`, `--json`, `--junit`, `--require-trace`, and a
+  `$GITHUB_STEP_SUMMARY` report.
+- Config profiles (`--profile`) and `${VAR}` / `${VAR:-default}` resolution.
+- Manual scoring.
+- LLM judge (`expect.judge`) through an OpenAI-compatible endpoint, with a forced tool call and
+  per-scenario rubric.
+- Seeded conversation state (`replay`, `fork`, `inject`).
+- Invariants (scenario and repo-level) and `pupil observe` for evaluating them over production
+  traces.
+- Versioned result and diff JSON schemas under `schemas/` (IRIS-278).
+- `--repeat N` with pass-rate gating (IRIS-252) and flake tracking and quarantine (IRIS-287).
+- `pupil --version` prints the version and the commit the build came from, e.g.
+  `0.4.0 (commit 1a2b3c4d5e6f)`; `unknown` when the build had no commit to embed.
+- Release workflow (`.github/workflows/release.yml`) that publishes to npm with provenance on a
+  `v*` tag after `npm run check`, and `RELEASING.md` with the two-week release steps.
+
+[Unreleased]: https://github.com/irisworks/iris-pupil/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/irisworks/iris-pupil/releases/tag/v0.4.0

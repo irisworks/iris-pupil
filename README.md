@@ -170,6 +170,18 @@ drivers and evaluators change. Read the full run JSON at `historyPath` when you 
 
 ---
 
+## Install and versions
+
+```bash
+npm install --global @irisworks/pupil@0.4.0
+pupil --version   # 0.4.0 (commit 1a2b3c4d5e6f)
+```
+
+`pupil --version` prints the package version and the commit the build came from (`unknown` if the
+build had no commit to embed), so a result can be tied to the build that produced it. In CI, pin an
+exact version rather than `latest`; see [RELEASING.md](RELEASING.md) for pinning, the two-week
+release cadence and the release steps, and [CHANGELOG.md](CHANGELOG.md) for what changed.
+
 ## Integrations
 
 Planned integrations include:

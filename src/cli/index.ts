@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 
-import { readFileSync, realpathSync } from "node:fs";
+import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Command, CommanderError, InvalidArgumentError } from "commander";
+import { formatVersion, readBuildInfo } from "../core/buildInfo.js";
 import { loadPupilConfig, type PupilConfig } from "../core/config.js";
 import {
   aggregateVerdicts,
@@ -39,9 +40,7 @@ import {
 
 export const program = new Command();
 program.enablePositionalOptions();
-const packageManifest = JSON.parse(
-  readFileSync(new URL("../../package.json", import.meta.url), "utf-8"),
-) as { version: string };
+const buildInfo = readBuildInfo();
 
 function parsePort(value: string): number {
   const port = Number(value);
@@ -208,7 +207,7 @@ function formatSummary(summary: {
 program
   .name("pupil")
   .description("Continuous quality engineering for AI agents.")
-  .version(packageManifest.version);
+  .version(formatVersion(buildInfo));
 
 program
   .command("validate")
