@@ -758,7 +758,7 @@ program
 
 program.exitOverride();
 
-async function main(): Promise<void> {
+export async function main(): Promise<void> {
   try {
     await program.parseAsync(process.argv);
   } catch (error) {
