@@ -217,6 +217,62 @@ export function createIrisMockAgent(
       const body = await readBody(req);
       requests.push({ method, path, body, receivedAt: new Date().toISOString() });
 
+      // OpenAI-compatible surface, for the openai-chat / openai-responses presets.
+      // Stateless like the real APIs: the reply is derived from the request alone.
+      const openAiPath = /^(?:\/v1)?\/(chat\/completions|responses)$/.exec(path);
+      if (method === "POST" && openAiPath) {
+        const isChat = openAiPath[1] === "chat/completions";
+        const raw = (body as Record<string, unknown>)[isChat ? "messages" : "input"];
+        const messages = Array.isArray(raw)
+          ? raw.filter(
+              (entry): entry is { role: string; content: string } =>
+                Boolean(entry) &&
+                typeof entry === "object" &&
+                typeof (entry as { content?: unknown }).content === "string",
+            )
+          : [];
+        const lastUser = [...messages].reverse().find((entry) => entry.role === "user");
+        if (!lastUser) {
+          json(res, 400, { error: { message: "at least one user message is required" } });
+          return;
+        }
+        const turns = messages.filter((entry) => entry.role === "user").length;
+        const reply =
+          findRule(lastUser.content, rules)?.reply ??
+          `Mock OpenAI received: ${lastUser.content} (user turns: ${turns})`;
+        const model = getStringField(body, "model") ?? "mock-model";
+        json(
+          res,
+          200,
+          isChat
+            ? {
+                id: `chatcmpl-${randomUUID()}`,
+                object: "chat.completion",
+                model,
+                choices: [
+                  {
+                    index: 0,
+                    message: { role: "assistant", content: reply },
+                    finish_reason: "stop",
+                  },
+                ],
+              }
+            : {
+                id: `resp_${randomUUID()}`,
+                object: "response",
+                model,
+                output: [
+                  {
+                    type: "message",
+                    role: "assistant",
+                    content: [{ type: "output_text", text: reply }],
+                  },
+                ],
+              },
+        );
+        return;
+      }
+
       if (method === "POST" && path === "/sessions") {
         const originChannel = getStringField(body, "originChannel");
         const originThreadTs = getStringField(body, "originThreadTs");

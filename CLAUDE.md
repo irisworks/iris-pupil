@@ -31,6 +31,10 @@ The read-only commands (`list`, `report`, `baseline`, `score`) need nothing from
 
 `action.yml` (repo root, composite) wraps `pupil run --baseline --junit`; `docs/github-action.md` is the user doc. The PR-comment helper lives in `src/action/` and ships in the npm package (`dist/action/postComment.js`), because the Action installs `@irisworks/pupil@<exact version>` rather than building this repo. `src/action/summary.ts` is the allow-list that decides what a PR comment may contain (counts, verdicts, sanitized scenario ids - never reply text, reasons or tool args); IRIS-274 replaces `toPublicSummary` and keeps `PublicSummary`. Comment failures (fork/read-only token, API errors) never fail the check; the job's result is `pupil run`'s exit code. It only reads the `--json` shape, so it adds no schema change.
 
+## OpenAI-compatible presets
+
+`preset: openai-chat` (`/chat/completions`) and `preset: openai-responses` (`/responses`) work with only a `baseUrl`; see `docs/openai-presets.md`. They rely on the REST driver's opt-in `conversationState: { type: history }`, where the driver keeps the transcript and exposes it to the send template as `{{messages}}` (no create/close requests). The key comes from the env var named by `apiKeyEnv` (default `OPENAI_API_KEY`), never from a literal.
+
 ## Langfuse Enrichment
 
 `pupil run` enriches each scenario result with Langfuse trace evidence (trace id/url, cost, tokens, tool calls) as soon as the scenario finishes, so cost and token thresholds are scored against the enriched metrics. It is best-effort: lookup failures are recorded in `metadata.langfuse` and never change a run's verdict.

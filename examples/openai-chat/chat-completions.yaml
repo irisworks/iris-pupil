@@ -1,0 +1,27 @@
+id: openai-chat-memory
+name: OpenAI-compatible chat remembers earlier turns
+tags:
+  - openai
+  - smoke
+driver:
+  type: rest
+  preset: openai-chat
+  config:
+    # Local mock agent (`pupil mock-agent --port 5050`); point at https://api.openai.com/v1
+    # or any OpenAI-compatible server for a live run.
+    baseUrl: http://127.0.0.1:5050/v1
+    model: gpt-4o-mini
+    systemPrompt: You are a concise assistant.
+    # Name of the env var holding the key; the key itself never goes in a scenario.
+    apiKeyEnv: OPENAI_API_KEY
+turns:
+  - user: Hello, my name is Ada.
+    expect:
+      - type: contains
+        target: response.text
+        value: "user turns: 1"
+  - user: Do you remember me?
+    expect:
+      - type: contains
+        target: response.text
+        value: "user turns: 2"

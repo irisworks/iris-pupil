@@ -109,7 +109,7 @@ describe("iris-http preset", () => {
 
     expect(config.baseUrl).toBe("https://iris.example.test");
     expect(config.bearerToken).toBe("live-token");
-    expect(config.createConversation.path).toBe("/sessions");
+    expect(config.createConversation?.path).toBe("/sessions");
     expect(config.send.path).toBe("/sessions/{{conversationId}}/message");
     expect(config.close?.path).toBe("/sessions/{{conversationId}}/reset");
   });
