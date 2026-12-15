@@ -61,3 +61,10 @@ node dist/cli/index.js run examples/openai-chat
 
 The mock agent enforces bearer auth when `IRIS_API_TOKEN` is set in its environment; the OpenAI
 presets send `OPENAI_API_KEY` (or nothing), so unset `IRIS_API_TOKEN` for this walkthrough.
+
+## Security note: scenarios are trusted input
+
+Scenario files are trusted input. A scenario can name any environment variable as the bearer key
+through `driver.config.apiKeyEnv`, and the value is sent to the scenario's `baseUrl`. CI must
+therefore not run scenarios from untrusted forks (or other untrusted sources) with secrets
+exposed to the job.
