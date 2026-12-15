@@ -40,6 +40,7 @@ import { LlmJudge } from "../judge/llmJudge.js";
 import { resolveJudgeConfig } from "../judge/config.js";
 import type { JudgeProvider } from "../judge/types.js";
 import { generateSpanId, generateTraceId, formatTraceparent } from "../trace/traceparent.js";
+import { aggregateRepeats, describeSummary, resolvePassRate, resolveRepeat } from "./repeat.js";
 import {
   assertSeedCapability,
   filterSeedPhaseToolCalls,
@@ -77,6 +78,7 @@ export interface RunnerProgressEvent {
   type:
     | "scenario:start"
     | "scenario:retry"
+    | "scenario:repeat"
     | "scenario:pass"
     | "scenario:skip"
     | "scenario:needs_review"
@@ -91,7 +93,18 @@ export interface RunnerProgressEvent {
 export interface RunScenarioOptions {
   runId?: string;
   timeoutMs?: number;
+  /**
+   * Re-runs of a single repetition after an INFRASTRUCTURE error only (transport
+   * failure, timeout, HTTP 408/429/5xx). An assertion or threshold failure is
+   * never retried: it is a result, and `repeat`/`passRate` is how to tolerate
+   * nondeterminism. A repetition whose retries run out is an error repetition.
+   */
   retries?: number;
+  /**
+   * Repetitions per scenario, each a fresh conversation; overrides the scenario's
+   * own `repeat:`. The scenario verdict then comes from its `passRate`.
+   */
+  repeat?: number;
   /** Project-wide defaults (e.g. from pupil.config.yaml); overridden by the scenario's own driver.config. */
   projectDriverConfig?: Record<string, unknown>;
   /** Most-specific overrides (e.g. CLI flags); win over both the scenario and project defaults. */
@@ -143,7 +156,12 @@ export interface RunScenariosOptions extends RunScenarioOptions {
 export interface RunnerDriverContext {
   runId: string;
   scenarioId: string;
+  /** 1-based infrastructure-retry attempt within the current repetition. */
   attempt: number;
+  /** 1-based repetition number; present only when the scenario repeats (more than once). */
+  repetition?: number;
+  /** Total repetitions for this scenario; present only when it repeats. */
+  repetitions?: number;
   config: Record<string, unknown>;
 }
 
@@ -165,6 +183,10 @@ class ScenarioAttemptError extends Error {
 }
 
 const DEFAULT_SCENARIO_TIMEOUT_MS = 30_000;
+
+function repetitionThreadTs(base: string, repetition: number | undefined): string {
+  return repetition === undefined ? base : `${base}:rep${repetition}`;
+}
 
 function now(): string {
   return new Date().toISOString();
@@ -427,9 +449,13 @@ async function executeAttempt(
       runId: context.runId,
       scenarioId: scenario.id,
       attempt: context.attempt,
-      originThreadTs:
+      // Repetitions must not share a thread, or "fresh conversation" would be a lie
+      // against agents (IRIS) that key conversation state on originThreadTs.
+      originThreadTs: repetitionThreadTs(
         stringOption(context.config.originThreadTs, "driver.config.originThreadTs") ??
-        `${context.runId}:${scenario.id}`,
+          `${context.runId}:${scenario.id}`,
+        context.repetition,
+      ),
     };
 
     let seedResult;
@@ -505,9 +531,19 @@ async function executeAttempt(
   }
 }
 
-export async function runScenario(
+interface RepetitionInfo {
+  index: number;
+  total: number;
+}
+
+/**
+ * One repetition: a fresh conversation, infrastructure retries, scoring. When
+ * `repetition` is set the start/final progress events are left to the caller.
+ */
+async function runScenarioOnce(
   scenario: Scenario,
-  options: RunScenarioOptions = {},
+  options: RunScenarioOptions,
+  repetition?: RepetitionInfo,
 ): Promise<ScenarioResult> {
   const runId = options.runId ?? randomUUID();
   const startedAtMs = Date.now();
@@ -526,7 +562,14 @@ export async function runScenario(
   let attemptsUsed = 0;
   let lastAttemptStartedAtMs = startedAtMs;
 
-  options.progress?.({ type: "scenario:start", scenarioId: scenario.id, attempt: 1, maxAttempts });
+  if (!repetition) {
+    options.progress?.({
+      type: "scenario:start",
+      scenarioId: scenario.id,
+      attempt: 1,
+      maxAttempts,
+    });
+  }
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     attemptsUsed = attempt;
@@ -535,7 +578,13 @@ export async function runScenario(
     const traceId = generateTraceId();
     lastTraceId = traceId;
     const config = mergedDriverConfig(scenario, options.projectDriverConfig, options.driverConfig);
-    const context = { runId, scenarioId: scenario.id, attempt, config };
+    const context: RunnerDriverContext = {
+      runId,
+      scenarioId: scenario.id,
+      attempt,
+      ...(repetition && { repetition: repetition.index, repetitions: repetition.total }),
+      config,
+    };
     const driver =
       options.driverFactory?.(scenario, context) ?? createDriverForScenario(scenario, context);
 
@@ -609,12 +658,14 @@ export async function runScenario(
       );
       const verdict = aggregateScores(scores);
       const result: ScenarioResult = { ...baseResult, verdict, scores };
-      options.progress?.({
-        type: progressEventTypeForVerdict(verdict),
-        scenarioId: scenario.id,
-        attempt,
-        maxAttempts,
-      });
+      if (!repetition) {
+        options.progress?.({
+          type: progressEventTypeForVerdict(verdict),
+          scenarioId: scenario.id,
+          attempt,
+          maxAttempts,
+        });
+      }
       return result;
     } catch (error) {
       lastError = error instanceof ScenarioAttemptError ? error.cause : error;
@@ -646,14 +697,64 @@ export async function runScenario(
   if (traceSource) {
     await enrichWithTraceSource(result, traceSource, lastAttemptStartedAtMs, lastTraceId);
   }
-  options.progress?.({
-    type: "scenario:error",
-    scenarioId: scenario.id,
-    attempt: attemptsUsed,
-    maxAttempts,
-    message: errorMessage(lastError),
-  });
+  if (!repetition) {
+    options.progress?.({
+      type: "scenario:error",
+      scenarioId: scenario.id,
+      attempt: attemptsUsed,
+      maxAttempts,
+      message: errorMessage(lastError),
+    });
+  }
   return result;
+}
+
+/**
+ * Run a scenario once, or `repeat` times (CLI `--repeat` over the scenario's
+ * `repeat:`) each in a fresh conversation. A single run returns exactly what it
+ * always did. With repeats, the verdict comes from the pass rate against the
+ * scenario's `passRate` (default 1: every run must pass), and every repetition
+ * is recorded in `attempts`.
+ */
+export async function runScenario(
+  scenario: Scenario,
+  options: RunScenarioOptions = {},
+): Promise<ScenarioResult> {
+  const repeat = resolveRepeat(options.repeat, scenario.repeat);
+  if (repeat === 1) return runScenarioOnce(scenario, options);
+
+  const requiredPassRate = resolvePassRate(scenario.passRate);
+  const runId = options.runId ?? randomUUID();
+  const repeatOptions = { ...options, runId };
+  options.progress?.({
+    type: "scenario:start",
+    scenarioId: scenario.id,
+    attempt: 1,
+    maxAttempts: repeat,
+  });
+
+  const results: ScenarioResult[] = [];
+  for (let index = 1; index <= repeat; index += 1) {
+    const result = await runScenarioOnce(scenario, repeatOptions, { index, total: repeat });
+    results.push(result);
+    options.progress?.({
+      type: "scenario:repeat",
+      scenarioId: scenario.id,
+      attempt: index,
+      maxAttempts: repeat,
+      message: result.verdict,
+    });
+  }
+
+  const aggregate = aggregateRepeats(results, requiredPassRate);
+  options.progress?.({
+    type: progressEventTypeForVerdict(aggregate.verdict),
+    scenarioId: scenario.id,
+    attempt: repeat,
+    maxAttempts: repeat,
+    message: describeSummary(aggregate.repeat!),
+  });
+  return aggregate;
 }
 
 export function summarizeResults(results: ScenarioResult[]): RunResult["summary"] {

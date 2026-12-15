@@ -90,6 +90,7 @@ const compareConfigSchema = z
     latencyThresholdMs: z.coerce.number().nonnegative().optional(),
     latencyThresholdPct: z.coerce.number().nonnegative().optional(),
     metricThresholds: z.record(z.coerce.number().nonnegative()).optional(),
+    passRateDropThreshold: z.coerce.number().min(0).max(1).optional(),
   })
   .strict()
   .default({});
@@ -157,6 +158,7 @@ const profileCompareConfigSchema = z
     latencyThresholdMs: templatableNumber.optional(),
     latencyThresholdPct: templatableNumber.optional(),
     metricThresholds: z.record(templatableNumber).optional(),
+    passRateDropThreshold: templatableNumber.optional(),
   })
   .strict();
 

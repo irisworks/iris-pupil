@@ -171,10 +171,14 @@ function formatProgressLine(event: RunnerProgressEvent): string {
   if (event.type === "scenario:retry") {
     return `RETRY ${event.scenarioId} attempt ${event.attempt}/${event.maxAttempts}`;
   }
-  if (event.type === "scenario:pass") return `PASS ${event.scenarioId}`;
-  if (event.type === "scenario:skip") return `SKIP ${event.scenarioId}`;
-  if (event.type === "scenario:needs_review") return `REVIEW ${event.scenarioId}`;
-  if (event.type === "scenario:fail") return `FAIL ${event.scenarioId}`;
+  if (event.type === "scenario:repeat") {
+    return `RUN ${event.scenarioId} ${event.attempt}/${event.maxAttempts}: ${event.message}`;
+  }
+  const detail = event.message && event.type !== "scenario:error" ? ` (${event.message})` : "";
+  if (event.type === "scenario:pass") return `PASS ${event.scenarioId}${detail}`;
+  if (event.type === "scenario:skip") return `SKIP ${event.scenarioId}${detail}`;
+  if (event.type === "scenario:needs_review") return `REVIEW ${event.scenarioId}${detail}`;
+  if (event.type === "scenario:fail") return `FAIL ${event.scenarioId}${detail}`;
   return `ERROR ${event.scenarioId}${event.message ? `: ${event.message}` : ""}`;
 }
 
@@ -237,9 +241,14 @@ program
   )
   .option(
     "--retries <retries>",
-    "Retries for transport and timeout errors only",
+    "Retries for infrastructure errors only (transport, timeout, 408/429/5xx); never for assertion failures",
     (value) => parseNonNegativeInteger(value, "retries"),
     0,
+  )
+  .option(
+    "--repeat <n>",
+    "Run each scenario N times in fresh conversations; the verdict comes from the scenario's passRate (default: all must pass). Overrides scenario repeat:",
+    (value) => parsePositiveInteger(value, "repeat"),
   )
   .option(
     "--concurrency <concurrency>",
@@ -287,6 +296,7 @@ program
         originThreadTs?: string;
         timeoutMs?: number;
         retries: number;
+        repeat?: number;
         concurrency: number;
         historyDir?: string;
         langfuse: boolean;
@@ -319,6 +329,7 @@ program
       const result = await runScenarios(scenarios, {
         timeoutMs: options.timeoutMs,
         retries: options.retries,
+        repeat: options.repeat,
         concurrency: options.concurrency,
         projectDriverConfig: config.driver.config,
         driverConfig: definedConfig(options),

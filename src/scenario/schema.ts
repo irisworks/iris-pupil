@@ -263,6 +263,12 @@ const rawScenarioSchema = z
     manual: manualSchema.optional(),
     judge: judgeSchema.optional(),
     invariants: z.array(invariantCheckSchema).default([]),
+    repeat: z.number().int().min(1, "repeat must be at least 1").optional(),
+    passRate: z
+      .number()
+      .gt(0, "passRate must be greater than 0")
+      .max(1, "passRate must be at most 1")
+      .optional(),
   })
   .strict()
   .refine((value) => value.input !== undefined || value.turns !== undefined, {
@@ -349,6 +355,8 @@ export function normalizeScenario(raw: unknown, sourceFile?: string): Scenario {
       judge: scenario.judge ?? expectations.judge,
     },
     invariants: scenario.invariants as InvariantCheck[],
+    ...(scenario.repeat !== undefined && { repeat: scenario.repeat }),
+    ...(scenario.passRate !== undefined && { passRate: scenario.passRate }),
     ...(sourceFile !== undefined && { sourceFile }),
   };
 }

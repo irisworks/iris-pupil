@@ -222,6 +222,16 @@ export interface Scenario {
   turns: ScenarioTurn[];
   expect: ScenarioExpectations;
   invariants: InvariantCheck[];
+  /**
+   * Repetitions per scenario, each in a fresh conversation. Omitted means one.
+   * `pupil run --repeat` overrides it.
+   */
+  repeat?: number;
+  /**
+   * Fraction of repetitions that must pass, in (0, 1]. Omitted means 1 (all of
+   * them). Only meaningful when more than one repetition runs.
+   */
+  passRate?: number;
   sourceFile?: string;
 }
 
@@ -320,6 +330,54 @@ export interface Score {
   metadata: Record<string, unknown>;
 }
 
+/** Percentile summary of one per-attempt measurement (nearest-rank). */
+export interface RepeatPercentiles {
+  p50: number;
+  p95: number;
+}
+
+/**
+ * One repetition of a scenario, kept slim (no transcripts) so repeat history
+ * stays diffable. The first failing score's reason is kept for triage.
+ */
+export interface ScenarioAttempt {
+  /** 1-based repetition number. */
+  attempt: number;
+  verdict: Verdict;
+  startedAt: string;
+  completedAt: string;
+  latencyMs: number;
+  /** Infrastructure retries consumed inside this repetition (see `--retries`). */
+  infraRetries: number;
+  costUsd?: number;
+  inputTokens?: number;
+  outputTokens?: number;
+  totalTokens?: number;
+  /** Reason of the first non-passing score, when the repetition did not pass. */
+  reason?: string;
+  sessionId?: string;
+}
+
+/**
+ * Aggregate of a repeated scenario. Present only when more than one repetition
+ * ran; readers treat its absence as a single run (n = 1).
+ */
+export interface RepeatSummary {
+  /** Repetitions that ran. */
+  runs: number;
+  /** Repetitions whose verdict was pass or skip. Error and fail repetitions count as not passed. */
+  passed: number;
+  /** passed / runs. */
+  passRate: number;
+  /** The pass rate the scenario had to reach to pass the gate. */
+  requiredPassRate: number;
+  latencyMs: RepeatPercentiles;
+  /** Over repetitions that reported a cost. */
+  costUsd?: RepeatPercentiles;
+  /** Sum over repetitions that reported a cost. */
+  totalCostUsd?: number;
+}
+
 export interface ScenarioResult {
   scenarioId: string;
   scenarioName: string;
@@ -330,6 +388,13 @@ export interface ScenarioResult {
   completedAt: string;
   metrics: Record<string, number>;
   metadata?: Record<string, unknown>;
+  /**
+   * Every repetition, in order. Absent on single-run results (all runs before
+   * `--repeat`, and any scenario that ran once); readers treat that as n = 1.
+   */
+  attempts?: ScenarioAttempt[];
+  /** Pass-rate aggregate over `attempts`; absent exactly when `attempts` is. */
+  repeat?: RepeatSummary;
   sourceFile?: string;
 }
 

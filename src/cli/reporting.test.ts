@@ -74,7 +74,7 @@ describe("buildRunJson", () => {
     const json = buildRunJson(run, { strict: false, historyPath: "/tmp/run-1.json" });
 
     expect(json).toEqual({
-      schemaVersion: "1.0",
+      schemaVersion: "1.1",
       runId: "run-1",
       verdict: Verdict.Pass,
       strict: false,

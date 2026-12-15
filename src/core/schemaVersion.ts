@@ -9,7 +9,7 @@
  *
  * This is NOT the npm package version: it moves only when a document shape does.
  */
-export const SCHEMA_VERSION = "1.0";
+export const SCHEMA_VERSION = "1.1";
 
 /**
  * Files written before schemaVersion existed carry no stamp. They are read as

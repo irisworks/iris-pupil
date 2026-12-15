@@ -12,6 +12,8 @@ export interface CompareConfig {
   latencyThresholdMs?: number;
   latencyThresholdPct?: number;
   metricThresholds?: Record<string, number>;
+  /** Fraction in [0, 1]: the pass-rate drop that must be exceeded to count as a regression. */
+  passRateDropThreshold?: number;
 }
 
 /** CLI flag values, which override config. Percent units, same as config. */
@@ -53,7 +55,10 @@ export function resolveCompareOptions(
   );
   const metricRegressionThresholds = config?.metricThresholds;
 
+  const passRateDropThreshold = config?.passRateDropThreshold;
+
   return {
+    ...(passRateDropThreshold !== undefined && { passRateDropThreshold }),
     ...(latencyRegressionThresholdMs !== undefined && { latencyRegressionThresholdMs }),
     ...(latencyRegressionThresholdPct !== undefined && { latencyRegressionThresholdPct }),
     ...(metricRegressionThresholds !== undefined && { metricRegressionThresholds }),

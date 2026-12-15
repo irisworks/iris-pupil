@@ -36,6 +36,10 @@
         "metricRegressions": {
           "type": "number"
         },
+        "passRateRegressions": {
+          "type": "number",
+          "description": "Scenarios flagged only because their pass rate dropped; absent in comparisons from before 1.1."
+        },
         "unchanged": {
           "type": "number"
         },
@@ -94,6 +98,23 @@
         },
         "afterVerdict": {
           "$ref": "#/definitions/Verdict"
+        },
+        "beforePassRate": {
+          "type": "number",
+          "description": "Pass rate of each side; a single-run result counts as 0 or 1 (n = 1)."
+        },
+        "afterPassRate": {
+          "type": "number"
+        },
+        "beforeRuns": {
+          "type": "number"
+        },
+        "afterRuns": {
+          "type": "number"
+        },
+        "passRateRegression": {
+          "type": "boolean",
+          "description": "True when the pass-rate drop alone (verdicts notwithstanding) is a regression."
         },
         "metrics": {
           "type": "array",
@@ -203,5 +224,5 @@
   },
   "$id": "https://github.com/irisworks/iris-pupil/schemas/run-comparison.schema.json",
   "title": "RunComparison",
-  "x-pupil-schema-version": "1.0"
+  "x-pupil-schema-version": "1.1"
 }

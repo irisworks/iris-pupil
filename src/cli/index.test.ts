@@ -2695,3 +2695,72 @@ describe("report command target output", () => {
     expect(lines.join("\n")).not.toContain("Target:");
   });
 });
+
+describe("pupil run --repeat", () => {
+  async function runRepeat(assertionValue: string, extraArgs: string[]) {
+    const mock = createIrisMockAgent({ port: 0, rules: [{ match: "hello", reply: "online" }] });
+    const address = await mock.listen();
+    const dir = await mkdtemp(join(tmpdir(), "pupil-run-repeat-"));
+    try {
+      const scenarioPath = join(dir, "scenario.yaml");
+      const configPath = join(dir, "pupil.config.yaml");
+      await writeFile(
+        scenarioPath,
+        [
+          "id: cli-repeat",
+          "driver:",
+          "  type: rest",
+          "  preset: iris-http",
+          "input: hello",
+          "passRate: 0.5",
+          "expect:",
+          "  assertions:",
+          "    - type: contains",
+          "      target: response.text",
+          `      value: ${assertionValue}`,
+          "",
+        ].join("\n"),
+      );
+      await writeFile(configPath, ["scenarios: examples/scenarios", ""].join("\n"));
+      const child = spawn(
+        process.execPath,
+        [
+          cliPath,
+          "run",
+          scenarioPath,
+          "--config",
+          configPath,
+          "--base-url",
+          `http://${address.host}:${address.port}`,
+          "--history-dir",
+          join(dir, "history"),
+          "--no-langfuse",
+          "--json",
+          ...extraArgs,
+        ],
+        { stdio: ["ignore", "pipe", "pipe"] },
+      );
+      return await waitForCli(child);
+    } finally {
+      await mock.close();
+      await rm(dir, { recursive: true, force: true });
+    }
+  }
+
+  it("records every attempt in --json and passes when the rate holds", async () => {
+    const output = await runRepeat("online", ["--repeat", "3"]);
+    expect(output.code).toBe(0);
+    const json = JSON.parse(output.stdout);
+    expect(json.schemaVersion).toBe("1.1");
+    expect(json.scenarios[0].repeat).toMatchObject({ runs: 3, passed: 3, passRate: 1 });
+    expect(json.scenarios[0].attempts).toHaveLength(3);
+  }, 20000);
+
+  it("exits 1 when the pass rate misses the scenario's passRate", async () => {
+    const output = await runRepeat("never-said-this", ["--repeat", "3"]);
+    expect(output.code).toBe(1);
+    const json = JSON.parse(output.stdout);
+    expect(json.verdict).toBe("fail");
+    expect(json.scenarios[0].repeat).toMatchObject({ passed: 0, runs: 3, requiredPassRate: 0.5 });
+  }, 20000);
+});

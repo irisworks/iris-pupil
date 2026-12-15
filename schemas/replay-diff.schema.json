@@ -78,5 +78,5 @@
   },
   "$id": "https://github.com/irisworks/iris-pupil/schemas/replay-diff.schema.json",
   "title": "ReplayDiff",
-  "x-pupil-schema-version": "1.0"
+  "x-pupil-schema-version": "1.1"
 }

@@ -393,3 +393,81 @@ describe("target identity mismatch detection", () => {
     expect(output).not.toContain("Cross-target");
   });
 });
+
+describe("rate-aware comparison", () => {
+  function repeated(
+    passed: number,
+    runs: number,
+    overrides: Partial<ScenarioResult> = {},
+  ): ScenarioResult {
+    const passRate = passed / runs;
+    return scenario({
+      scenarioId: "flaky",
+      verdict: passRate >= 0.6 ? Verdict.Pass : Verdict.Fail,
+      repeat: {
+        runs,
+        passed,
+        passRate,
+        requiredPassRate: 0.6,
+        latencyMs: { p50: 1000, p95: 1200 },
+      },
+      ...overrides,
+    });
+  }
+
+  it("ignores a single-attempt wobble", () => {
+    const comparison = compareRuns(run("base", [repeated(5, 5)]), run("cur", [repeated(4, 5)]));
+    expect(comparison.hasRegressions).toBe(false);
+    expect(comparison.scenarios[0]).toMatchObject({ status: "unchanged", afterPassRate: 0.8 });
+  });
+
+  it("ignores a single attempt even when the drop is over the threshold (small n)", () => {
+    const comparison = compareRuns(run("base", [repeated(3, 3)]), run("cur", [repeated(2, 3)]));
+    expect(comparison.hasRegressions).toBe(false);
+  });
+
+  it("flags a pass-rate drop beyond the threshold even when both verdicts pass", () => {
+    const comparison = compareRuns(run("base", [repeated(10, 10)]), run("cur", [repeated(7, 10)]));
+    const flaky = comparison.scenarios[0]!;
+    expect(flaky.status).toBe("unchanged");
+    expect(flaky.passRateRegression).toBe(true);
+    expect(flaky.regression).toBe(true);
+    expect(flaky.reasons[0]).toMatch(/Pass rate dropped from 100% \(n=10\) to 70% \(n=10\)/);
+    expect(comparison.summary.passRateRegressions).toBe(1);
+    expect(formatRunComparison(comparison)).toContain("pass rate: 100% (n=10) -> 70% (n=10)");
+  });
+
+  it("honours a configured threshold", () => {
+    const base = run("base", [repeated(10, 10)]);
+    const current = run("cur", [repeated(7, 10)]);
+    expect(compareRuns(base, current, { passRateDropThreshold: 0.5 }).hasRegressions).toBe(false);
+    expect(compareRuns(base, current, { passRateDropThreshold: 0.1 }).hasRegressions).toBe(true);
+  });
+
+  it("does not double-report when the verdict itself regressed", () => {
+    const comparison = compareRuns(run("base", [repeated(5, 5)]), run("cur", [repeated(1, 5)]));
+    const flaky = comparison.scenarios[0]!;
+    expect(flaky.status).toBe("regressed");
+    expect(flaky.passRateRegression).toBeUndefined();
+    expect(flaky.reasons).toHaveLength(1);
+  });
+
+  it("treats a legacy single-run result as n=1", () => {
+    const legacy = scenario({ scenarioId: "flaky", verdict: Verdict.Pass });
+    const comparison = compareRuns(run("base", [legacy]), run("cur", [repeated(4, 5)]));
+    expect(comparison.hasRegressions).toBe(false);
+    expect(comparison.scenarios[0]).toMatchObject({
+      beforePassRate: 1,
+      beforeRuns: 1,
+      afterRuns: 5,
+    });
+    const worse = compareRuns(run("base", [legacy]), run("cur", [repeated(3, 5)]));
+    expect(worse.hasRegressions).toBe(true); // 100% (n=1) -> 60% (n=5) is a real drop
+  });
+
+  it("does not report rates for two single runs", () => {
+    const a = scenario({ scenarioId: "s" });
+    const comparison = compareRuns(run("b", [a]), run("c", [a]));
+    expect(comparison.scenarios[0]?.beforePassRate).toBeUndefined();
+  });
+});

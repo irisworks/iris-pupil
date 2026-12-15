@@ -120,6 +120,17 @@
           "type": "object",
           "additionalProperties": {}
         },
+        "attempts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ScenarioAttempt"
+          },
+          "description": "Every repetition, in order. Absent on single-run results (all runs before `--repeat`, and any scenario that ran once); readers treat that as n = 1."
+        },
+        "repeat": {
+          "$ref": "#/definitions/RepeatSummary",
+          "description": "Pass-rate aggregate over `attempts`; absent exactly when `attempts` is."
+        },
         "sourceFile": {
           "type": "string"
         }
@@ -206,6 +217,115 @@
         "assertions"
       ]
     },
+    "ScenarioAttempt": {
+      "type": "object",
+      "properties": {
+        "attempt": {
+          "type": "number",
+          "description": "1-based repetition number."
+        },
+        "verdict": {
+          "$ref": "#/definitions/Verdict"
+        },
+        "startedAt": {
+          "type": "string"
+        },
+        "completedAt": {
+          "type": "string"
+        },
+        "latencyMs": {
+          "type": "number"
+        },
+        "infraRetries": {
+          "type": "number",
+          "description": "Infrastructure retries consumed inside this repetition (see `--retries`)."
+        },
+        "costUsd": {
+          "type": "number"
+        },
+        "inputTokens": {
+          "type": "number"
+        },
+        "outputTokens": {
+          "type": "number"
+        },
+        "totalTokens": {
+          "type": "number"
+        },
+        "reason": {
+          "type": "string",
+          "description": "Reason of the first non-passing score, when the repetition did not pass."
+        },
+        "sessionId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "attempt",
+        "verdict",
+        "startedAt",
+        "completedAt",
+        "latencyMs",
+        "infraRetries"
+      ],
+      "description": "One repetition of a scenario, kept slim (no transcripts) so repeat history stays diffable. The first failing score's reason is kept for triage."
+    },
+    "RepeatSummary": {
+      "type": "object",
+      "properties": {
+        "runs": {
+          "type": "number",
+          "description": "Repetitions that ran."
+        },
+        "passed": {
+          "type": "number",
+          "description": "Repetitions whose verdict was pass or skip. Error and fail repetitions count as not passed."
+        },
+        "passRate": {
+          "type": "number",
+          "description": "passed / runs."
+        },
+        "requiredPassRate": {
+          "type": "number",
+          "description": "The pass rate the scenario had to reach to pass the gate."
+        },
+        "latencyMs": {
+          "$ref": "#/definitions/RepeatPercentiles"
+        },
+        "costUsd": {
+          "$ref": "#/definitions/RepeatPercentiles",
+          "description": "Over repetitions that reported a cost."
+        },
+        "totalCostUsd": {
+          "type": "number",
+          "description": "Sum over repetitions that reported a cost."
+        }
+      },
+      "required": [
+        "runs",
+        "passed",
+        "passRate",
+        "requiredPassRate",
+        "latencyMs"
+      ],
+      "description": "Aggregate of a repeated scenario. Present only when more than one repetition ran; readers treat its absence as a single run (n = 1)."
+    },
+    "RepeatPercentiles": {
+      "type": "object",
+      "properties": {
+        "p50": {
+          "type": "number"
+        },
+        "p95": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "p50",
+        "p95"
+      ],
+      "description": "Percentile summary of one per-attempt measurement (nearest-rank)."
+    },
     "TargetIdentity": {
       "type": "object",
       "properties": {
@@ -236,5 +356,5 @@
   },
   "$id": "https://github.com/irisworks/iris-pupil/schemas/run-result.schema.json",
   "title": "RunResult",
-  "x-pupil-schema-version": "1.0"
+  "x-pupil-schema-version": "1.1"
 }
