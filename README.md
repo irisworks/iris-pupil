@@ -138,6 +138,8 @@ pupil run evals/flows --baseline --strict --junit reports/junit.xml
 When `$GITHUB_STEP_SUMMARY` is set, Pupil appends a markdown verdict table to it automatically — no
 flag required. Failing to write it warns but never fails the run.
 
+To run Pupil in GitHub Actions with one self-updating PR comment, see [docs/github-action.md](docs/github-action.md).
+
 Regression sensitivity comes from the `compare` block in `pupil.config.yaml`, shared with
 `pupil compare` so both commands agree:
 
