@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "version": "1.0",
+      "note": "Initial published schemas locking the existing RunResult, RunComparison, --json output and (provisional) ReplayDiff shapes; adds optional RunResult.schemaVersion and required schemaVersion on the derived documents.",
+      "hashes": {
+        "run-result": "5cdff75d86024e4770434a1673df584f2d6296476c59fa117ce16d38eb3bff0d",
+        "run-comparison": "fd9ba3d2d77fda1aaa7661a7fb92017c2b8cc1ab8889c20b547e1ffeca83cdd2",
+        "run-json-output": "5c77d7826e10264c809d33d33b9bd24802bbec96de322f5b177ecd81939f01d6",
+        "replay-diff": "14a82dfab1fb52fa6735bf0d98417b22fbe3fd6d104f67d78f2639e477ca56bb"
+      }
+    }
+  ]
+}

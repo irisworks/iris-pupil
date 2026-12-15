@@ -1,3 +1,4 @@
+import { SCHEMA_VERSION } from "../core/schemaVersion.js";
 import { Verdict, verdictSeverity, type RunResult, type ScenarioResult } from "../core/types.js";
 import type { TargetIdentity } from "../core/types.js";
 
@@ -32,6 +33,8 @@ export interface ScenarioComparison {
 }
 
 export interface RunComparison {
+  /** Version of this document shape; see SCHEMA_VERSION. */
+  schemaVersion: string;
   baseRunId: string;
   currentRunId: string;
   scenarios: ScenarioComparison[];
@@ -216,6 +219,7 @@ export function compareRuns(
   }
 
   return {
+    schemaVersion: SCHEMA_VERSION,
     baseRunId: base.runId,
     currentRunId: current.runId,
     scenarios,

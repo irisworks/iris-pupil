@@ -1,0 +1,15 @@
+{
+  "schemaVersion": "1.0",
+  "baseRunId": "base-run",
+  "currentRunId": "current-run",
+  "hasChanges": true,
+  "scenarios": [
+    {
+      "scenarioId": "checkout",
+      "status": "changed",
+      "toolsAdded": ["refund.issue"],
+      "toolsRemoved": [],
+      "reasons": ["refund.issue is called now and was not at baseline"]
+    }
+  ]
+}

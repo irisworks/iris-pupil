@@ -1,3 +1,4 @@
+import { SCHEMA_VERSION } from "../core/schemaVersion.js";
 import { spawn, spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
@@ -22,6 +23,8 @@ const minimalScenarioYaml = [
 
 function runResult(runId: string, verdict: Verdict = Verdict.Pass): RunResult {
   return {
+    schemaVersion: SCHEMA_VERSION,
+    target: { mode: "driven" },
     runId,
     verdict,
     results: [

@@ -1,9 +1,11 @@
 import { appendFile, mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { PupilError, type RunResult, type Verdict } from "../core/types.js";
+import { normalizeRunResult } from "./load.js";
 
 export * from "./compare.js";
 export * from "./compareOptions.js";
+export * from "./load.js";
 
 export interface RunIndexEntry {
   runId: string;
@@ -24,6 +26,8 @@ export interface StoredRun {
 
 export interface JsonRunHistoryStoreOptions {
   dir?: string;
+  /** Receives compatibility warnings from reading old files. Defaults to stderr. */
+  onWarning?: (message: string) => void;
 }
 
 let atomicWriteSequence = 0;
@@ -64,12 +68,14 @@ export class JsonRunHistoryStore {
   readonly runsDir: string;
   readonly indexPath: string;
   readonly baselinePath: string;
+  private readonly onWarning: (message: string) => void;
 
   constructor(options: JsonRunHistoryStoreOptions = {}) {
     this.dir = resolve(options.dir ?? ".pupil");
     this.runsDir = join(this.dir, "runs");
     this.indexPath = join(this.dir, "index.jsonl");
     this.baselinePath = join(this.dir, "baseline");
+    this.onWarning = options.onWarning ?? ((message) => console.error(`WARNING: ${message}`));
   }
 
   runPath(runId: string): string {
@@ -155,7 +161,10 @@ export class JsonRunHistoryStore {
   async readRun(runId: string): Promise<RunResult> {
     try {
       const source = await readFile(this.runPath(runId), "utf-8");
-      return JSON.parse(source) as RunResult;
+      // Old files are defaulted, not rejected; see normalizeRunResult.
+      const { run, warnings } = normalizeRunResult(JSON.parse(source), `Run ${runId}`);
+      for (const warning of warnings) this.onWarning(warning);
+      return run;
     } catch (error) {
       throw new PupilError(
         `Failed to read run ${runId}: ${error instanceof Error ? error.message : String(error)}`,

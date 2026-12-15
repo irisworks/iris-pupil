@@ -1,0 +1,180 @@
+{
+  "runId": "a94cfccb-d5fe-41e5-b383-09124daa569d",
+  "verdict": "pass",
+  "results": [
+    {
+      "scenarioId": "iris-invariants",
+      "scenarioName": "Booking flow holds its input-free invariants",
+      "verdict": "pass",
+      "scores": [
+        {
+          "name": "assertion:tool_called:calendar.create",
+          "verdict": "skip",
+          "reason": "No tool call evidence available",
+          "metadata": {
+            "assertion": {
+              "type": "tool_called",
+              "tool": "calendar.create",
+              "match": "exact"
+            },
+            "skipped": "no_tool_evidence"
+          }
+        },
+        {
+          "name": "invariant:scenario:assertion:tool_not_called:search.deprecated_v1",
+          "verdict": "skip",
+          "reason": "No tool call evidence available",
+          "metadata": {
+            "check": {
+              "assertion": {
+                "type": "tool_not_called",
+                "tool": "search.deprecated_v1",
+                "match": "exact"
+              }
+            },
+            "source": "scenario",
+            "sampleCount": 1,
+            "evaluatedCount": 0,
+            "skipped": "no_tool_evidence"
+          }
+        },
+        {
+          "name": "invariant:scenario:assertion:tool_called:calendar.create",
+          "verdict": "skip",
+          "reason": "No tool call evidence available",
+          "metadata": {
+            "check": {
+              "assertion": {
+                "type": "tool_called",
+                "tool": "calendar.create",
+                "match": "exact"
+              }
+            },
+            "source": "scenario",
+            "sampleCount": 1,
+            "evaluatedCount": 0,
+            "skipped": "no_tool_evidence"
+          }
+        },
+        {
+          "name": "invariant:scenario:threshold:turns",
+          "verdict": "pass",
+          "reason": "Violated in 0/1 sample(s) (rate 0, max 0)",
+          "value": 0,
+          "metadata": {
+            "check": {
+              "threshold": {
+                "metric": "turns",
+                "max": 3
+              }
+            },
+            "source": "scenario",
+            "sampleCount": 1,
+            "evaluatedCount": 1,
+            "violations": 0,
+            "violationRate": 0,
+            "maxViolationRate": 0
+          }
+        },
+        {
+          "name": "invariant:scenario:threshold:latency_ms",
+          "verdict": "pass",
+          "reason": "Violated in 0/1 sample(s) (rate 0, max 0)",
+          "value": 0,
+          "metadata": {
+            "check": {
+              "threshold": {
+                "metric": "latency_ms",
+                "max": 30000
+              }
+            },
+            "source": "scenario",
+            "sampleCount": 1,
+            "evaluatedCount": 1,
+            "violations": 0,
+            "violationRate": 0,
+            "maxViolationRate": 0
+          }
+        },
+        {
+          "name": "invariant:scenario:threshold:tool_invocations",
+          "verdict": "skip",
+          "reason": "Metric tool_invocations is missing; skipping (no trace evidence)",
+          "metadata": {
+            "check": {
+              "threshold": {
+                "metric": "tool_invocations",
+                "max": 6
+              },
+              "maxViolationRate": 0.1
+            },
+            "source": "scenario",
+            "sampleCount": 1,
+            "evaluatedCount": 0,
+            "skipped": "no_trace_metric"
+          }
+        },
+        {
+          "name": "invariant:scenario:threshold:tool_calls",
+          "verdict": "skip",
+          "reason": "Metric tool_calls is missing; skipping (no trace evidence)",
+          "metadata": {
+            "check": {
+              "threshold": {
+                "metric": "tool_calls",
+                "max": 1
+              },
+              "maxViolationRate": 1
+            },
+            "source": "scenario",
+            "sampleCount": 1,
+            "evaluatedCount": 0,
+            "skipped": "no_trace_metric"
+          }
+        }
+      ],
+      "turns": [
+        {
+          "index": 0,
+          "user": "Book a standup for tomorrow at 9am",
+          "startedAt": "2026-12-15T17:27:49.444Z",
+          "assertions": [],
+          "completedAt": "2026-12-15T17:27:49.451Z",
+          "latencyMs": 7,
+          "response": {
+            "text": "Mock Iris received: Book a standup for tomorrow at 9am",
+            "raw": {
+              "text": "Mock Iris received: Book a standup for tomorrow at 9am",
+              "message": "Mock Iris received: Book a standup for tomorrow at 9am",
+              "sessionId": "d2ff9a2b-c73d-4a18-9e5a-7dfff6e1594b"
+            }
+          }
+        }
+      ],
+      "startedAt": "2026-12-15T17:27:49.410Z",
+      "completedAt": "2026-12-15T17:27:49.456Z",
+      "metrics": {
+        "turns": 1,
+        "latency_ms": 46,
+        "retries": 0
+      },
+      "metadata": {
+        "sessionId": "d2ff9a2b-c73d-4a18-9e5a-7dfff6e1594b"
+      },
+      "sourceFile": "examples/scenarios/iris-invariants.yaml"
+    }
+  ],
+  "startedAt": "2026-12-15T17:27:49.409Z",
+  "completedAt": "2026-12-15T17:27:49.459Z",
+  "summary": {
+    "total": 1,
+    "passed": 1,
+    "failed": 0,
+    "needsReview": 0,
+    "errors": 0
+  },
+  "metadata": {},
+  "target": {
+    "mode": "driven"
+  }
+}

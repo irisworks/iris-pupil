@@ -1,4 +1,5 @@
 import type { RunComparison } from "../history/compare.js";
+import { SCHEMA_VERSION } from "../core/schemaVersion.js";
 import { Verdict, verdictSeverity, type RunResult } from "../core/types.js";
 import { NO_SAMPLES_MARKER, NO_TOOL_EVIDENCE_MARKER } from "../eval/toolAssertions.js";
 
@@ -33,6 +34,8 @@ export type RunJsonBaseline =
     };
 
 export interface RunJsonOutput {
+  /** Version of this document shape; see SCHEMA_VERSION. */
+  schemaVersion: string;
   runId: string;
   verdict: Verdict;
   strict: boolean;
@@ -96,6 +99,7 @@ export function buildRunJson(
   const baseline = toJsonBaseline(options.comparison, options.baselineRequested ?? false);
 
   return {
+    schemaVersion: SCHEMA_VERSION,
     runId: run.runId,
     verdict: run.verdict,
     strict: options.strict,

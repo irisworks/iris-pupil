@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { SCHEMA_VERSION } from "../core/schemaVersion.js";
 import {
   type LoadedInvariant,
   type RunResult,
@@ -64,6 +65,7 @@ export function buildObserveResult(options: BuildObserveResultOptions): RunResul
 
   const results = [scenarioResult];
   return {
+    schemaVersion: SCHEMA_VERSION,
     runId: options.runId ?? randomUUID(),
     // Always exactly one synthetic scenario, so the run's verdict is just its
     // scenario's verdict -- no re-aggregation needed. Verdict.Skip shares

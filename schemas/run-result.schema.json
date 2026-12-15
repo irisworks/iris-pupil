@@ -1,0 +1,240 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "description": "Version of this document shape (see SCHEMA_VERSION). Absent on files written before versioning; readers treat absence as LEGACY_SCHEMA_VERSION."
+    },
+    "runId": {
+      "type": "string"
+    },
+    "verdict": {
+      "$ref": "#/definitions/Verdict"
+    },
+    "results": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/ScenarioResult"
+      }
+    },
+    "startedAt": {
+      "type": "string"
+    },
+    "completedAt": {
+      "type": "string"
+    },
+    "summary": {
+      "type": "object",
+      "properties": {
+        "total": {
+          "type": "number"
+        },
+        "passed": {
+          "type": "number"
+        },
+        "failed": {
+          "type": "number"
+        },
+        "needsReview": {
+          "type": "number"
+        },
+        "errors": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "total",
+        "passed",
+        "failed",
+        "needsReview",
+        "errors"
+      ]
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": {}
+    },
+    "target": {
+      "$ref": "#/definitions/TargetIdentity"
+    }
+  },
+  "required": [
+    "runId",
+    "verdict",
+    "results",
+    "startedAt",
+    "completedAt",
+    "summary",
+    "metadata"
+  ],
+  "definitions": {
+    "Verdict": {
+      "type": "string",
+      "enum": [
+        "pass",
+        "skip",
+        "needs_review",
+        "fail",
+        "error"
+      ],
+      "description": "Final outcome for an assertion, scenario, or full run."
+    },
+    "ScenarioResult": {
+      "type": "object",
+      "properties": {
+        "scenarioId": {
+          "type": "string"
+        },
+        "scenarioName": {
+          "type": "string"
+        },
+        "verdict": {
+          "$ref": "#/definitions/Verdict"
+        },
+        "scores": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Score"
+          }
+        },
+        "turns": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/TurnRecord"
+          }
+        },
+        "startedAt": {
+          "type": "string"
+        },
+        "completedAt": {
+          "type": "string"
+        },
+        "metrics": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          }
+        },
+        "metadata": {
+          "type": "object",
+          "additionalProperties": {}
+        },
+        "sourceFile": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "scenarioId",
+        "scenarioName",
+        "verdict",
+        "scores",
+        "turns",
+        "startedAt",
+        "completedAt",
+        "metrics"
+      ]
+    },
+    "Score": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "verdict": {
+          "$ref": "#/definitions/Verdict"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "value": {},
+        "metadata": {
+          "type": "object",
+          "additionalProperties": {}
+        }
+      },
+      "required": [
+        "name",
+        "verdict",
+        "metadata"
+      ]
+    },
+    "TurnRecord": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "number"
+        },
+        "user": {
+          "type": "string"
+        },
+        "response": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "raw": {}
+          }
+        },
+        "startedAt": {
+          "type": "string"
+        },
+        "completedAt": {
+          "type": "string"
+        },
+        "latencyMs": {
+          "type": "number"
+        },
+        "assertions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Score"
+          }
+        },
+        "error": {
+          "type": "string"
+        },
+        "isSeed": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "index",
+        "user",
+        "startedAt",
+        "assertions"
+      ]
+    },
+    "TargetIdentity": {
+      "type": "object",
+      "properties": {
+        "system": {
+          "type": "string"
+        },
+        "environment": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "driven",
+            "observed"
+          ]
+        },
+        "fixtureSet": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "mode"
+      ]
+    }
+  },
+  "$id": "https://github.com/irisworks/iris-pupil/schemas/run-result.schema.json",
+  "title": "RunResult",
+  "x-pupil-schema-version": "1.0"
+}

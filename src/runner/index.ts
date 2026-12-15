@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { firstString, isRecord } from "../core/json.js";
+import { SCHEMA_VERSION } from "../core/schemaVersion.js";
 import {
   aggregateVerdicts,
   PupilError,
@@ -701,6 +702,7 @@ export async function runScenarios(
 
   const completedAt = now();
   const run: RunResult = {
+    schemaVersion: SCHEMA_VERSION,
     runId,
     verdict: aggregateVerdicts(results.map((result) => result.verdict)),
     results,

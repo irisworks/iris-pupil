@@ -334,6 +334,11 @@ export interface ScenarioResult {
 }
 
 export interface RunResult {
+  /**
+   * Version of this document shape (see SCHEMA_VERSION). Absent on files written
+   * before versioning; readers treat absence as LEGACY_SCHEMA_VERSION.
+   */
+  schemaVersion?: string;
   runId: string;
   verdict: Verdict;
   results: ScenarioResult[];
