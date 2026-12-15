@@ -78,4 +78,21 @@ describe("scenario loader", () => {
       `${tmpRoot.replaceAll("\\", "/")}/nested/a.yaml`,
     ]);
   });
+
+  it("rejects malformed YAML syntax naming the file", async () => {
+    tmpRoot = await mkdtemp(join(tmpdir(), "pupil-loader-"));
+    await writeFile(join(tmpRoot, "broken.yaml"), "id: x\ninput: [unclosed\n");
+
+    await expect(loadScenarios(tmpRoot)).rejects.toThrow(/Invalid YAML in .*broken\.yaml/);
+  });
+
+  it("reports the nested field path for schema violations in a multi-turn scenario", async () => {
+    tmpRoot = await mkdtemp(join(tmpdir(), "pupil-loader-"));
+    await writeFile(
+      join(tmpRoot, "nested-bad.yaml"),
+      "id: n\nturns:\n  - user: hi\n  - expect: []\n",
+    );
+
+    await expect(loadScenarios(tmpRoot)).rejects.toThrow(/nested-bad\.yaml:turns\.1/);
+  });
 });
