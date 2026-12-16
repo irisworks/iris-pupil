@@ -86,6 +86,22 @@ export const OPENAI_RESPONSES_PRESET = "openai-responses";
 export const OPENAI_API_KEY_ENV = "OPENAI_API_KEY";
 export const OPENAI_DEFAULT_MODEL = "gpt-4o-mini";
 
+const API_KEY_ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*(_API_KEY|_KEY|_TOKEN)$/;
+
+function isSecureOrLoopback(baseUrl: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(baseUrl);
+  } catch {
+    return false;
+  }
+  if (url.protocol === "https:") return true;
+  return (
+    url.protocol === "http:" &&
+    (url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "[::1]")
+  );
+}
+
 function openAiBase(
   preset: string,
   options: OpenAiPresetOptions,
@@ -96,8 +112,20 @@ function openAiBase(
     throw new PupilError(`${preset} preset requires baseUrl`);
   }
   const keyEnv = options.apiKeyEnv ?? OPENAI_API_KEY_ENV;
+  // A scenario picks both the env var name and the host, so only credential-shaped names may
+  // be read, and the key never goes over cleartext HTTP except to a loopback host.
+  if (!API_KEY_ENV_NAME.test(keyEnv)) {
+    throw new PupilError(
+      `${preset} apiKeyEnv "${keyEnv}" must be an env var name ending in _API_KEY, _KEY or _TOKEN`,
+    );
+  }
   const fromEnv = (options.env ?? process.env)[keyEnv];
   const bearerToken = options.bearerToken ?? (fromEnv && fromEnv.length > 0 ? fromEnv : undefined);
+  if (bearerToken && !isSecureOrLoopback(options.baseUrl)) {
+    throw new PupilError(
+      `${preset} refuses to send an API key over plain http to a non-loopback host; use https`,
+    );
+  }
   return {
     baseUrl: options.baseUrl,
     ...(bearerToken ? { bearerToken } : {}),

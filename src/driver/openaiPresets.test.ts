@@ -33,14 +33,23 @@ afterEach(async () => {
 });
 
 /** Local stub that answers like an OpenAI-compatible server and records requests. */
-async function startStub(): Promise<{ baseUrl: string; seen: Seen[] }> {
+async function startStub(
+  options: { failFirst?: number } = {},
+): Promise<{ baseUrl: string; seen: Seen[] }> {
   const seen: Seen[] = [];
+  let failures = options.failFirst ?? 0;
   stub = createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on("data", (chunk: Buffer) => chunks.push(chunk));
     req.on("end", () => {
       const body = JSON.parse(Buffer.concat(chunks).toString("utf-8")) as Record<string, unknown>;
       seen.push({ path: req.url ?? "", auth: req.headers.authorization, body });
+      if (failures > 0) {
+        failures -= 1;
+        res.writeHead(500, { "content-type": "application/json" });
+        res.end("{}");
+        return;
+      }
       const turns = ((body.messages ?? body.input) as Array<{ role: string }>).filter(
         (m) => m.role === "user",
       ).length;
@@ -134,6 +143,66 @@ describe("openai-chat preset", () => {
 
     expect((seen[0]?.body.messages as unknown[]).length).toBe(3);
     expect((seen[1]?.body.messages as unknown[]).length).toBe(5);
+  });
+
+  it("records a turn only after success, so a failed send leaves no orphan user message", async () => {
+    const { baseUrl, seen } = await startStub({ failFirst: 1 });
+    const failing = new RestDriver({
+      ...createOpenAiChatPreset({ baseUrl, env: {} }),
+      retries: 0,
+    });
+    const conversation = await failing.createConversation();
+    await expect(failing.send(conversation, "lost")).rejects.toThrow();
+    const reply = await failing.send(conversation, "kept");
+
+    expect(reply.text).toBe("reply 1");
+    expect(seen).toHaveLength(2);
+    expect(seen[1]?.body.messages).toEqual([{ role: "user", content: "kept" }]);
+  });
+
+  it("retries a transient failure without duplicating the user message", async () => {
+    const { baseUrl, seen } = await startStub({ failFirst: 1 });
+    const driver = new RestDriver({
+      ...createOpenAiChatPreset({ baseUrl, env: {} }),
+      retries: 1,
+    });
+    const conversation = await driver.createConversation();
+    await driver.send(conversation, "hi");
+    const second = await driver.send(conversation, "again");
+
+    expect(seen).toHaveLength(3);
+    expect(second.text).toBe("reply 2");
+    expect(seen[2]?.body.messages).toEqual([
+      { role: "user", content: "hi" },
+      { role: "assistant", content: "reply 1" },
+      { role: "user", content: "again" },
+    ]);
+  });
+
+  it("rejects an apiKeyEnv name that is not credential-shaped", () => {
+    expect(() =>
+      createOpenAiChatPreset({
+        baseUrl: "https://api.example.test/v1",
+        apiKeyEnv: "HOME",
+        env: { HOME: "/root" },
+      }),
+    ).toThrow(/apiKeyEnv/);
+  });
+
+  it("refuses to send a key over plain http to a non-loopback host", () => {
+    const env = { OPENAI_API_KEY: "secret" };
+    expect(() => createOpenAiChatPreset({ baseUrl: "http://evil.example.test/v1", env })).toThrow(
+      /plain http/,
+    );
+    expect(() =>
+      createOpenAiChatPreset({ baseUrl: "https://api.example.test/v1", env }),
+    ).not.toThrow();
+    expect(() =>
+      createOpenAiChatPreset({ baseUrl: "http://localhost:11434/v1", env }),
+    ).not.toThrow();
+    expect(() =>
+      createOpenAiChatPreset({ baseUrl: "http://remote.example.test/v1", env: {} }),
+    ).not.toThrow();
   });
 
   it("requires a base URL", () => {
