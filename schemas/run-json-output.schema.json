@@ -227,7 +227,7 @@
       ]
     }
   },
-  "$id": "https://github.com/irisworks/iris-pupil/schemas/run-json-output.schema.json",
+  "$id": "https://raw.githubusercontent.com/irisworks/iris-pupil/main/schemas/run-json-output.schema.json",
   "title": "RunJsonOutput",
   "x-pupil-schema-version": "1.0"
 }

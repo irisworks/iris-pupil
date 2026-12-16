@@ -201,7 +201,7 @@
       ]
     }
   },
-  "$id": "https://github.com/irisworks/iris-pupil/schemas/run-comparison.schema.json",
+  "$id": "https://raw.githubusercontent.com/irisworks/iris-pupil/main/schemas/run-comparison.schema.json",
   "title": "RunComparison",
   "x-pupil-schema-version": "1.0"
 }

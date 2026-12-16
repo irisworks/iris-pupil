@@ -47,7 +47,7 @@ function buildSchemas(version) {
       additionalProperties: true,
       skipTypeCheck: true,
     }).createSchema(doc.type);
-    schema.$id = `https://github.com/irisworks/iris-pupil/schemas/${name}.schema.json`;
+    schema.$id = `https://raw.githubusercontent.com/irisworks/iris-pupil/main/schemas/${name}.schema.json`;
     schema.title = doc.type;
     schema["x-pupil-schema-version"] = version;
     out[name] = `${JSON.stringify(schema, null, 2)}\n`;
@@ -63,8 +63,15 @@ const readHistory = () => {
     return { entries: [] };
   }
 };
+// Hash the shape only: the version stamp is excluded so a version bump alone
+// does not look like a shape change (and the "revert the bump" check can fire).
+const shapeOf = (text) => {
+  const schema = JSON.parse(text);
+  delete schema["x-pupil-schema-version"];
+  return JSON.stringify(schema);
+};
 const hashesOf = (schemas) =>
-  Object.fromEntries(Object.entries(schemas).map(([name, text]) => [name, sha(text)]));
+  Object.fromEntries(Object.entries(schemas).map(([name, text]) => [name, sha(shapeOf(text))]));
 const sameHashes = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 function fileText(name) {
