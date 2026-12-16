@@ -1,0 +1,82 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "description": "Version of this document shape; see SCHEMA_VERSION."
+    },
+    "baseRunId": {
+      "type": "string"
+    },
+    "currentRunId": {
+      "type": "string"
+    },
+    "hasChanges": {
+      "type": "boolean"
+    },
+    "scenarios": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/ReplayScenarioDiff"
+      }
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "baseRunId",
+    "currentRunId",
+    "hasChanges",
+    "scenarios"
+  ],
+  "description": "Output of the replay diff (IRIS-248 / IRIS-249).\n\nPROVISIONAL: this type exists so the diff has a published, versioned schema and fixture contract before its producer ships. IRIS-249 owns the final shape and must ship with `schemaVersion` stamped and a fixture under tests/fixtures/replay-diffs/ from day one. Until then, edit it freely, but through the normal schema workflow (`npm run schema:generate -- --note`).",
+  "definitions": {
+    "ReplayScenarioDiff": {
+      "type": "object",
+      "properties": {
+        "scenarioId": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "unchanged",
+            "changed",
+            "new",
+            "removed"
+          ]
+        },
+        "toolsAdded": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Tool names present only in the current replay."
+        },
+        "toolsRemoved": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Tool names present only in the baseline."
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "scenarioId",
+        "status",
+        "toolsAdded",
+        "toolsRemoved",
+        "reasons"
+      ]
+    }
+  },
+  "$id": "https://raw.githubusercontent.com/irisworks/iris-pupil/main/schemas/replay-diff.schema.json",
+  "title": "ReplayDiff",
+  "x-pupil-schema-version": "1.0"
+}

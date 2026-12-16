@@ -340,6 +340,24 @@ This was checked once against one live project's recent data, not load-tested or
 every Langfuse deployment configuration - if the hosted API's behavior here ever changes, revisit
 this note.
 
+## Schema Compatibility
+
+Pupil's result documents have a published, versioned shape: `RunResult` (the files in `.pupil/runs/`), `RunComparison` (compare output), `RunJsonOutput` (`pupil run --json`), and `ReplayDiff`. JSON Schemas for each live in `schemas/`, are **generated from the TypeScript types** by `scripts/schemas.mjs` (never hand-edited), and carry `x-pupil-schema-version`. Instances carry `schemaVersion` (`"<major>.<minor>"`, `SCHEMA_VERSION` in `src/core/schemaVersion.ts`). It is independent of the npm package version. JUnit and the markdown step summary are derived from `RunResult` and have no schema of their own, but must keep working for every fixture. The schemas allow additional properties on purpose: a reader on schema `1.0` must accept a `1.3` file.
+
+Rules:
+
+- **Additive changes** (a new _optional_ field) stay in the same major; bump the minor.
+- **Readers default missing new fields** instead of failing. `normalizeRunResult` (`src/history/load.ts`) is the single place old files are defaulted, and each default is reported as a `WARNING:` through `JsonRunHistoryStore`'s `onWarning`. New required fields are not allowed within a major: make them optional and default them on read.
+- **Removing or renaming a field, or changing its meaning** (units, verdict semantics, what a metric counts) bumps the major. A build refuses a run from a newer major with a clear error, and warns on a newer minor.
+- **Strict validators move in the same commit as the schema**: zod schemas, the generated files in `schemas/`, `normalizeRunResult`, and fixtures all change together.
+- **Adding a field requires adding or updating a fixture** under `tests/fixtures/runs/` (or `replay-diffs/`). `src/history/fixtures.test.ts` loads every fixture with current code, compares each against each other, runs the JSON/JUnit/step-summary reporters over it, and validates it against the schema. Fixtures are real files from earlier releases: never edit one to make a test pass, add a new one.
+
+Workflow when you change a document type: edit the type, bump `SCHEMA_VERSION`, run `npm run schema:generate -- --note "what changed and why"`, add the fixture, commit `schemas/` (including `schema-history.json`) with the change. `npm run schema:check` (part of `npm run check`, so CI) fails if the checked-in schemas differ from the types, or the shape changed without a new version and history note.
+
+Unversioned legacy files (written before this existed) are read as `1.0`. A run with no `target` is the known legacy case: it loads with a warning, and `pupil compare` against it exits 2 (see Target Identity).
+
+**Replay diff (IRIS-248/249):** `ReplayDiff` in `src/core/replayDiff.ts` is a provisional contract so the diff has a schema before its producer exists. IRIS-249 must ship the diff stamped with `schemaVersion`, finalize that type through the workflow above, and add a fixture to `tests/fixtures/replay-diffs/` in the same PR.
+
 ## What Pupil Is
 
 Pupil is an open source framework for **continuous quality engineering for AI agents**: testing, evaluating, and preventing regressions as prompts, tools, models, and workflows evolve. It originated in the IRIS ecosystem but is designed to be framework agnostic.

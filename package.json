@@ -23,10 +23,12 @@
     "clean": "node -e \"require('fs').rmSync('dist', { recursive: true, force: true })\"",
     "typecheck": "tsc -p tsconfig.json",
     "build": "npm run clean && tsc -p tsconfig.build.json",
-    "check": "prettier --check . && npm run typecheck && npm run build && vitest run",
+    "check": "prettier --check . && npm run typecheck && npm run schema:check && npm run build && vitest run",
     "format": "prettier --write .",
     "prepack": "npm run build",
-    "test": "npm run build && vitest run"
+    "test": "npm run build && vitest run",
+    "schema:generate": "node scripts/schemas.mjs generate",
+    "schema:check": "node scripts/schemas.mjs check"
   },
   "dependencies": {
     "commander": "^12.1.0",
@@ -35,7 +37,9 @@
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
+    "ajv": "^8.20.0",
     "prettier": "^3.4.2",
+    "ts-json-schema-generator": "^2.10.0",
     "typescript": "^5.7.2",
     "vitest": "^2.1.8"
   },

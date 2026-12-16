@@ -1,0 +1,207 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "description": "Version of this document shape; see SCHEMA_VERSION."
+    },
+    "baseRunId": {
+      "type": "string"
+    },
+    "currentRunId": {
+      "type": "string"
+    },
+    "scenarios": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/ScenarioComparison"
+      }
+    },
+    "hasRegressions": {
+      "type": "boolean"
+    },
+    "targetMismatch": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/TargetMismatchEntry"
+      }
+    },
+    "targetIdentityUnknown": {
+      "type": "boolean"
+    },
+    "summary": {
+      "type": "object",
+      "properties": {
+        "metricRegressions": {
+          "type": "number"
+        },
+        "unchanged": {
+          "type": "number"
+        },
+        "regressed": {
+          "type": "number"
+        },
+        "fixed": {
+          "type": "number"
+        },
+        "still_failing": {
+          "type": "number"
+        },
+        "new": {
+          "type": "number"
+        },
+        "removed": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "fixed",
+        "metricRegressions",
+        "new",
+        "regressed",
+        "removed",
+        "still_failing",
+        "unchanged"
+      ]
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "baseRunId",
+    "currentRunId",
+    "scenarios",
+    "hasRegressions",
+    "targetMismatch",
+    "targetIdentityUnknown",
+    "summary"
+  ],
+  "definitions": {
+    "ScenarioComparison": {
+      "type": "object",
+      "properties": {
+        "scenarioId": {
+          "type": "string"
+        },
+        "scenarioName": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/definitions/ScenarioComparisonStatus"
+        },
+        "beforeVerdict": {
+          "$ref": "#/definitions/Verdict"
+        },
+        "afterVerdict": {
+          "$ref": "#/definitions/Verdict"
+        },
+        "metrics": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/MetricDelta"
+          }
+        },
+        "regression": {
+          "type": "boolean"
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "scenarioId",
+        "status",
+        "metrics",
+        "regression",
+        "reasons"
+      ]
+    },
+    "ScenarioComparisonStatus": {
+      "type": "string",
+      "enum": [
+        "unchanged",
+        "regressed",
+        "fixed",
+        "still_failing",
+        "new",
+        "removed"
+      ]
+    },
+    "Verdict": {
+      "type": "string",
+      "enum": [
+        "pass",
+        "skip",
+        "needs_review",
+        "fail",
+        "error"
+      ],
+      "description": "Final outcome for an assertion, scenario, or full run."
+    },
+    "MetricDelta": {
+      "type": "object",
+      "properties": {
+        "metric": {
+          "type": "string"
+        },
+        "before": {
+          "type": "number"
+        },
+        "after": {
+          "type": "number"
+        },
+        "delta": {
+          "type": "number"
+        },
+        "regression": {
+          "type": "boolean"
+        },
+        "threshold": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "metric",
+        "regression"
+      ]
+    },
+    "TargetMismatchEntry": {
+      "type": "object",
+      "properties": {
+        "field": {
+          "type": "string",
+          "enum": [
+            "system",
+            "environment",
+            "version",
+            "mode",
+            "fixtureSet"
+          ]
+        },
+        "severity": {
+          "type": "string",
+          "enum": [
+            "hard",
+            "soft"
+          ]
+        },
+        "base": {
+          "type": "string"
+        },
+        "current": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "field",
+        "severity"
+      ]
+    }
+  },
+  "$id": "https://raw.githubusercontent.com/irisworks/iris-pupil/main/schemas/run-comparison.schema.json",
+  "title": "RunComparison",
+  "x-pupil-schema-version": "1.0"
+}

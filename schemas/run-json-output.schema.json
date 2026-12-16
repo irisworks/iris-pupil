@@ -1,0 +1,233 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "description": "Version of this document shape; see SCHEMA_VERSION."
+    },
+    "runId": {
+      "type": "string"
+    },
+    "verdict": {
+      "$ref": "#/definitions/Verdict"
+    },
+    "strict": {
+      "type": "boolean"
+    },
+    "summary": {
+      "type": "object",
+      "properties": {
+        "total": {
+          "type": "number"
+        },
+        "passed": {
+          "type": "number"
+        },
+        "failed": {
+          "type": "number"
+        },
+        "needsReview": {
+          "type": "number"
+        },
+        "errors": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "total",
+        "passed",
+        "failed",
+        "needsReview",
+        "errors"
+      ]
+    },
+    "scenarios": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/RunJsonScenario"
+      }
+    },
+    "historyPath": {
+      "type": "string"
+    },
+    "baseline": {
+      "$ref": "#/definitions/RunJsonBaseline"
+    },
+    "toolEvidenceSkips": {
+      "type": "number"
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "runId",
+    "verdict",
+    "strict",
+    "summary",
+    "scenarios",
+    "historyPath",
+    "toolEvidenceSkips"
+  ],
+  "definitions": {
+    "Verdict": {
+      "type": "string",
+      "enum": [
+        "pass",
+        "skip",
+        "needs_review",
+        "fail",
+        "error"
+      ],
+      "description": "Final outcome for an assertion, scenario, or full run."
+    },
+    "RunJsonScenario": {
+      "type": "object",
+      "properties": {
+        "scenarioId": {
+          "type": "string"
+        },
+        "scenarioName": {
+          "type": "string"
+        },
+        "verdict": {
+          "$ref": "#/definitions/Verdict"
+        },
+        "metrics": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          }
+        },
+        "scores": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/RunJsonScore"
+          }
+        }
+      },
+      "required": [
+        "scenarioId",
+        "scenarioName",
+        "verdict",
+        "metrics",
+        "scores"
+      ]
+    },
+    "RunJsonScore": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "verdict": {
+          "$ref": "#/definitions/Verdict"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "verdict"
+      ],
+      "description": "Stable, documented shape for `pupil run --json`. Deliberately narrower than the raw RunResult (no turn transcripts or raw driver payloads) so CI consumers get a shape they can parse without depending on internals that change with the evaluator or driver."
+    },
+    "RunJsonBaseline": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
+              "const": "not_set"
+            }
+          },
+          "required": [
+            "status"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
+              "const": "compared"
+            },
+            "baseRunId": {
+              "type": "string"
+            },
+            "hasRegressions": {
+              "type": "boolean"
+            },
+            "summary": {
+              "type": "object",
+              "properties": {
+                "metricRegressions": {
+                  "type": "number"
+                },
+                "unchanged": {
+                  "type": "number"
+                },
+                "regressed": {
+                  "type": "number"
+                },
+                "fixed": {
+                  "type": "number"
+                },
+                "still_failing": {
+                  "type": "number"
+                },
+                "new": {
+                  "type": "number"
+                },
+                "removed": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "fixed",
+                "metricRegressions",
+                "new",
+                "regressed",
+                "removed",
+                "still_failing",
+                "unchanged"
+              ]
+            },
+            "regressions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "scenarioId": {
+                    "type": "string"
+                  },
+                  "reasons": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "scenarioId",
+                  "reasons"
+                ]
+              }
+            }
+          },
+          "required": [
+            "status",
+            "baseRunId",
+            "hasRegressions",
+            "summary",
+            "regressions"
+          ]
+        }
+      ]
+    }
+  },
+  "$id": "https://raw.githubusercontent.com/irisworks/iris-pupil/main/schemas/run-json-output.schema.json",
+  "title": "RunJsonOutput",
+  "x-pupil-schema-version": "1.0"
+}

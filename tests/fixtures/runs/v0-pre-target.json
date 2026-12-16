@@ -1,0 +1,185 @@
+{
+  "runId": "3a8c72be-5f37-4ec8-a9e6-146fb0885bae",
+  "verdict": "needs_review",
+  "results": [
+    {
+      "scenarioId": "iris-basic",
+      "scenarioName": "Iris basic response",
+      "verdict": "needs_review",
+      "scores": [
+        {
+          "name": "assertion:contains:response.text",
+          "verdict": "pass",
+          "reason": "Expected response.text to contain online",
+          "value": "Mock Iris received: Hello Iris, confirm you are online.",
+          "metadata": {
+            "assertion": {
+              "type": "contains",
+              "target": "response.text",
+              "value": "online",
+              "caseSensitive": false
+            }
+          }
+        },
+        {
+          "name": "threshold:latency_ms",
+          "verdict": "pass",
+          "reason": "Expected latency_ms <= 30000",
+          "value": 65,
+          "metadata": {
+            "threshold": {
+              "metric": "latency_ms",
+              "max": 30000
+            }
+          }
+        },
+        {
+          "name": "manual:overall",
+          "verdict": "needs_review",
+          "reason": "Manual score required",
+          "metadata": {
+            "manual": {
+              "criterion": "overall",
+              "prompt": "Confirm the reply is useful and on-task.",
+              "rubric": []
+            }
+          }
+        }
+      ],
+      "turns": [
+        {
+          "index": 0,
+          "user": "Hello Iris, confirm you are online.",
+          "startedAt": "2026-12-15T17:27:35.926Z",
+          "assertions": [],
+          "completedAt": "2026-12-15T17:27:35.936Z",
+          "latencyMs": 10,
+          "response": {
+            "text": "Mock Iris received: Hello Iris, confirm you are online.",
+            "raw": {
+              "text": "Mock Iris received: Hello Iris, confirm you are online.",
+              "message": "Mock Iris received: Hello Iris, confirm you are online.",
+              "sessionId": "c1f7860c-00c6-42cd-87d4-4f72752f5a5b"
+            }
+          }
+        }
+      ],
+      "startedAt": "2026-12-15T17:27:35.878Z",
+      "completedAt": "2026-12-15T17:27:35.943Z",
+      "metrics": {
+        "turns": 1,
+        "latency_ms": 65,
+        "retries": 0
+      },
+      "metadata": {
+        "sessionId": "c1f7860c-00c6-42cd-87d4-4f72752f5a5b"
+      },
+      "sourceFile": "examples/scenarios/examples/scenarios/iris-basic.yaml"
+    },
+    {
+      "scenarioId": "iris-multi-turn",
+      "scenarioName": "Iris multi-turn conversation",
+      "verdict": "pass",
+      "scores": [
+        {
+          "name": "assertion:contains:response.text",
+          "verdict": "pass",
+          "reason": "Expected response.text to contain hello",
+          "value": "Mock Iris received: Hello Iris.",
+          "metadata": {
+            "assertion": {
+              "type": "contains",
+              "target": "response.text",
+              "value": "hello",
+              "caseSensitive": false
+            }
+          }
+        },
+        {
+          "name": "assertion:regex:response.text",
+          "verdict": "pass",
+          "reason": "Expected response.text to match /test(s|ing)/",
+          "value": "Mock Iris received: Summarize what Pupil tests.",
+          "metadata": {
+            "assertion": {
+              "type": "regex",
+              "target": "response.text",
+              "value": "test(s|ing)",
+              "caseSensitive": false
+            }
+          }
+        }
+      ],
+      "turns": [
+        {
+          "index": 0,
+          "user": "Hello Iris.",
+          "startedAt": "2026-12-15T17:27:35.964Z",
+          "assertions": [
+            {
+              "name": "assertion:contains:response.text",
+              "verdict": "pass",
+              "reason": "Expected response.text to contain hello",
+              "value": "Mock Iris received: Hello Iris.",
+              "metadata": {
+                "assertion": {
+                  "type": "contains",
+                  "target": "response.text",
+                  "value": "hello",
+                  "caseSensitive": false
+                }
+              }
+            }
+          ],
+          "completedAt": "2026-12-15T17:27:35.971Z",
+          "latencyMs": 7,
+          "response": {
+            "text": "Mock Iris received: Hello Iris.",
+            "raw": {
+              "text": "Mock Iris received: Hello Iris.",
+              "message": "Mock Iris received: Hello Iris.",
+              "sessionId": "85190596-6ad9-44a8-8691-15a5bd04f8ba"
+            }
+          }
+        },
+        {
+          "index": 1,
+          "user": "Summarize what Pupil tests.",
+          "startedAt": "2026-12-15T17:27:35.971Z",
+          "assertions": [],
+          "completedAt": "2026-12-15T17:27:35.977Z",
+          "latencyMs": 6,
+          "response": {
+            "text": "Mock Iris received: Summarize what Pupil tests.",
+            "raw": {
+              "text": "Mock Iris received: Summarize what Pupil tests.",
+              "message": "Mock Iris received: Summarize what Pupil tests.",
+              "sessionId": "85190596-6ad9-44a8-8691-15a5bd04f8ba"
+            }
+          }
+        }
+      ],
+      "startedAt": "2026-12-15T17:27:35.953Z",
+      "completedAt": "2026-12-15T17:27:35.983Z",
+      "metrics": {
+        "turns": 2,
+        "latency_ms": 30,
+        "retries": 0
+      },
+      "metadata": {
+        "sessionId": "85190596-6ad9-44a8-8691-15a5bd04f8ba"
+      },
+      "sourceFile": "examples/scenarios/examples/scenarios/multi-turn.yaml"
+    }
+  ],
+  "startedAt": "2026-12-15T17:27:35.877Z",
+  "completedAt": "2026-12-15T17:27:35.985Z",
+  "summary": {
+    "total": 2,
+    "passed": 1,
+    "failed": 0,
+    "needsReview": 1,
+    "errors": 0
+  },
+  "metadata": {}
+}
