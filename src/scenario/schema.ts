@@ -2,7 +2,7 @@ import { z, type ZodError } from "zod";
 import type { InvariantCheck, Scenario } from "../core/types.js";
 import { PupilError, Verdict } from "../core/types.js";
 
-const metadataSchema = z.record(z.unknown()).default({});
+const metadataSchema = z.record(z.string(), z.unknown()).default({});
 
 const driverSchema = z
   .object({
@@ -93,7 +93,7 @@ const toolArgsSchema = z
     type: z.literal("tool_args"),
     tool: z.string().min(1, "tool_args requires tool"),
     match: toolNameMatchSchema,
-    equals: z.record(z.unknown()),
+    equals: z.record(z.string(), z.unknown()),
   })
   .strict();
 
@@ -116,17 +116,26 @@ const toolAssertionBranches = [
   toolArgsSchema,
 ] as const;
 
-function withAssertionRefinements<T extends z.ZodDiscriminatedUnion<"type", any>>(union: T) {
-  return union.superRefine((value, ctx) => {
+type AssertionRefinementFields = {
+  type: string;
+  equals?: unknown;
+  exists?: unknown;
+  min?: unknown;
+  max?: unknown;
+};
+
+function withAssertionRefinements<T extends z.ZodDiscriminatedUnion>(union: T) {
+  return union.superRefine((parsed, ctx) => {
+    const value = parsed as AssertionRefinementFields;
     if (value.type === "jsonpath" && value.equals === undefined && value.exists === undefined) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         message: "jsonpath assertion requires equals or exists",
       });
     }
     if (value.type === "tool_call_count" && value.min === undefined && value.max === undefined) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         message: "tool_call_count requires at least one of min or max",
       });
     }
@@ -202,7 +211,7 @@ const invariantCheckSchema = z
   .superRefine((value, ctx) => {
     if ((value.assertion === undefined) === (value.threshold === undefined)) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         message: "invariant requires exactly one of assertion or threshold",
       });
     }
@@ -220,7 +229,7 @@ const manualSchema = z
 const judgeRubricSchema = z
   .object({
     choices: z.array(z.string().min(1)).min(1, "rubric requires at least one choice"),
-    choiceScores: z.record(z.nativeEnum(Verdict)),
+    choiceScores: z.record(z.string(), z.enum(Verdict)),
   })
   .strict()
   .refine((value) => value.choices.every((choice) => Object.hasOwn(value.choiceScores, choice)), {

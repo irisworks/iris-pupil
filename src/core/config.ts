@@ -21,7 +21,7 @@ const driverConfigSchema = z
   .object({
     type: z.string().min(1).default("rest"),
     preset: z.string().optional(),
-    config: z.record(z.unknown()).default({}),
+    config: z.record(z.string(), z.unknown()).default({}),
   })
   .strict()
   .default({ type: "rest", config: {} });
@@ -30,7 +30,7 @@ const profileDriverConfigSchema = z
   .object({
     type: z.string().min(1).optional(),
     preset: z.string().optional(),
-    config: z.record(z.unknown()).optional(),
+    config: z.record(z.string(), z.unknown()).optional(),
   })
   .strict();
 
@@ -89,7 +89,7 @@ const compareConfigSchema = z
   .object({
     latencyThresholdMs: z.coerce.number().nonnegative().optional(),
     latencyThresholdPct: z.coerce.number().nonnegative().optional(),
-    metricThresholds: z.record(z.coerce.number().nonnegative()).optional(),
+    metricThresholds: z.record(z.string(), z.coerce.number().nonnegative()).optional(),
     passRateDropThreshold: z.coerce.number().min(0).max(1).optional(),
   })
   .strict()
@@ -166,7 +166,7 @@ const profileCompareConfigSchema = z
   .object({
     latencyThresholdMs: templatableNumber.optional(),
     latencyThresholdPct: templatableNumber.optional(),
-    metricThresholds: z.record(templatableNumber).optional(),
+    metricThresholds: z.record(z.string(), templatableNumber).optional(),
     passRateDropThreshold: templatableNumber.optional(),
   })
   .strict();
@@ -199,7 +199,7 @@ const observePopulationConfigSchema = z
 
 const observeConfigSchema = z
   .object({
-    populations: z.record(observePopulationConfigSchema).default({}),
+    populations: z.record(z.string(), observePopulationConfigSchema).default({}),
   })
   .strict();
 
@@ -216,7 +216,7 @@ const profileObservePopulationConfigSchema = z
 
 const profileObserveConfigSchema = z
   .object({
-    populations: z.record(profileObservePopulationConfigSchema).optional(),
+    populations: z.record(z.string(), profileObservePopulationConfigSchema).optional(),
   })
   .strict();
 
@@ -257,7 +257,7 @@ const pupilConfigSchema = z
     flake: flakeConfigSchema,
     invariants: invariantConfigSchema.optional(),
     observe: observeConfigSchema.optional(),
-    profiles: z.record(profileConfigSchema).default({}),
+    profiles: z.record(z.string(), profileConfigSchema).default({}),
   })
   .strict();
 
@@ -371,7 +371,10 @@ export async function loadPupilConfig(options: LoadConfigOptions = {}): Promise<
   // Profiles are validated against their own (looser) schema up front so a
   // malformed profile is reported at profiles.<name>... instead of silently
   // vanishing when `profiles` is stripped before the top-level parse below.
-  const profilesResult = z.record(profileConfigSchema).default({}).safeParse(rawConfig.profiles);
+  const profilesResult = z
+    .record(z.string(), profileConfigSchema)
+    .default({})
+    .safeParse(rawConfig.profiles);
   if (!profilesResult.success) {
     throw formatConfigValidationError(profilesResult.error, configPath, "profiles");
   }

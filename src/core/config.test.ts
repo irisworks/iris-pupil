@@ -397,7 +397,7 @@ describe("loadPupilConfig", () => {
     await writeFile(join(tmpRoot, "pupil.config.yaml"), "randomThing: true\n");
 
     await expect(loadPupilConfig({ cwd: tmpRoot })).rejects.toThrow(
-      /pupil\.config\.yaml:<root>: Unrecognized key\(s\) in object: 'randomThing'/,
+      /pupil\.config\.yaml:<root>: Unrecognized key: "randomThing"/,
     );
   });
 
@@ -409,7 +409,7 @@ describe("loadPupilConfig", () => {
     );
 
     await expect(loadPupilConfig({ cwd: tmpRoot })).rejects.toThrow(
-      /pupil\.config\.yaml:driver: Unrecognized key\(s\) in object: 'presett'/,
+      /pupil\.config\.yaml:driver: Unrecognized key: "presett"/,
     );
   });
 
@@ -421,7 +421,7 @@ describe("loadPupilConfig", () => {
     );
 
     await expect(loadPupilConfig({ cwd: tmpRoot })).rejects.toThrow(
-      /pupil\.config\.yaml:profiles\.staging\.driver: Unrecognized key\(s\) in object: 'unknownField'/,
+      /pupil\.config\.yaml:profiles\.staging\.driver: Unrecognized key: "unknownField"/,
     );
   });
 
@@ -430,7 +430,7 @@ describe("loadPupilConfig", () => {
     await writeFile(join(tmpRoot, "pupil.config.yaml"), "profiles:\n  unused:\n    bogus: true\n");
 
     await expect(loadPupilConfig({ cwd: tmpRoot })).rejects.toThrow(
-      /pupil\.config\.yaml:profiles\.unused: Unrecognized key\(s\) in object: 'bogus'/,
+      /pupil\.config\.yaml:profiles\.unused: Unrecognized key: "bogus"/,
     );
   });
   it("parses a full target block and resolves env refs", async () => {
@@ -490,9 +490,7 @@ describe("loadPupilConfig", () => {
     tmpRoot = await mkdtemp(join(tmpdir(), "pupil-config-"));
     await writeFile(join(tmpRoot, "pupil.config.yaml"), "target:\n  mode: observed\n");
 
-    await expect(loadPupilConfig({ cwd: tmpRoot })).rejects.toThrow(
-      /Unrecognized key\(s\) in object: 'mode'/,
-    );
+    await expect(loadPupilConfig({ cwd: tmpRoot })).rejects.toThrow(/Unrecognized key: "mode"/);
   });
 
   it("parses a compare block with latency and per-metric thresholds", async () => {
