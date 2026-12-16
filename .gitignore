@@ -11,3 +11,5 @@ docs/superpowers/
 CLAUDE_tmp.html
 
 .DS_Store
+
+test-results/
