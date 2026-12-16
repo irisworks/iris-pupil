@@ -4,7 +4,7 @@ name: Release
 #   - pushing a semver tag (v0.4.0, v0.5.0-rc.1, ...), or
 #   - running this workflow by hand, which is a dry run and never publishes.
 # Nothing publishes on a push to main, a merge, or a schedule.
-# Steps and cadence: RELEASING.md. Required repository secret: NPM_TOKEN.
+# Steps and cadence: docs/RELEASING.md. Required repository secret: NPM_TOKEN.
 on:
   push:
     tags: ["v*"]

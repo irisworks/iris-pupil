@@ -157,8 +157,8 @@ comparison to be refused rather than scored.
 ## Worked example: an IRIS-shaped agent
 
 > The layout below is the shape sketched in [`product-direction.md`](product-direction.md) §8,
-> whose agent-side details in turn derive from the IRIS interface in
-> [`phase-plan.md`](phase-plan.md). Neither is confirmed against a real deployed agent — verify
+> whose agent-side details in turn derive from the original Phase 1 plan's description of the IRIS
+> interface. Neither is confirmed against a real deployed agent — verify
 > paths and env var names against your actual repo before relying on them.
 
 ```

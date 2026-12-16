@@ -573,7 +573,7 @@ volunteered feedback ever allows; there is no telemetry today and none is propos
 ## 8. Worked example: irisworks/iris-core
 
 **Verified directly against `irisworks/iris-core`'s server code**
-(`iris-runtime/src/engine/api.ts`) as of this revision, superseding the `phase-plan.md`-derived
+(`iris-runtime/src/engine/api.ts`) as of this revision, superseding the earlier Phase 1 plan-derived
 shape in the prior draft:
 
 - Plain Node HTTP on `127.0.0.1:3000` (`IRIS_API_PORT`), `GET /health` → `{ok, channels}`.
