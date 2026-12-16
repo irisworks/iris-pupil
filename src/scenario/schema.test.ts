@@ -172,7 +172,7 @@ describe("normalizeScenario", () => {
         { id: "bad-expect", input: "Hello", expect: { assertionz: [] } },
         "bad.yaml",
       ),
-    ).toThrow(/bad\.yaml:expect: Unrecognized key\(s\) in object: 'assertionz'/);
+    ).toThrow(/bad\.yaml:expect: Unrecognized key: "assertionz"/);
   });
   it("rejects unknown driver fields with file and path context", () => {
     expect(() =>
@@ -180,7 +180,7 @@ describe("normalizeScenario", () => {
         { id: "bad-driver", input: "Hello", driver: { presett: "iris-http" } },
         "bad.yaml",
       ),
-    ).toThrow(/bad\.yaml:driver: Unrecognized key\(s\) in object: 'presett'/);
+    ).toThrow(/bad\.yaml:driver: Unrecognized key: "presett"/);
   });
 
   it("accepts all five tool assertion types", () => {
