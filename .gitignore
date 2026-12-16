@@ -13,3 +13,5 @@ CLAUDE_tmp.html
 .DS_Store
 .ai/
 .kiro/
+
+test-results/
