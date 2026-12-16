@@ -120,6 +120,9 @@ What a scenario can check:
 - An LLM judge (`expect.judge`) through an OpenAI-compatible endpoint, with a rubric per scenario.
   See `examples/scenarios/factorial-judge-rubric.yaml`.
 - Manual scores with `pupil score`.
+- Dataset-driven suites: a `dataset:` block (CSV or JSONL) generates one scenario per row with stable
+  ids. `pupil pin <runId|traceId>` turns a failing run or production trace into a scenario file.
+  See [docs/datasets-and-pin.md](docs/datasets-and-pin.md).
 
 Check a file with `pupil validate <file>`, or a folder with `pupil discover <path>`.
 
@@ -259,6 +262,7 @@ it.
 | `pupil validate <file>`                                | Validate one YAML scenario file.                               |
 | `pupil discover <path>`                                | Recursively discover and validate YAML scenarios.              |
 | `pupil run [path]`                                     | Run one scenario file or a directory of scenarios.             |
+| `pupil pin <runId\|traceId>`                           | Turn a run or production trace into a scenario file to review. |
 | `pupil observe <pop>`                                  | Evaluate invariants against a population of production traces. |
 | `pupil list`                                           | List saved runs from JSON history.                             |
 | `pupil flaky`                                          | Show per-scenario flake rates and flag quarantine candidates.  |
@@ -305,6 +309,7 @@ rules and prebuilt binaries.
 
 - [docs/github-action.md](docs/github-action.md): run Pupil in GitHub Actions.
 - [docs/openai-presets.md](docs/openai-presets.md): OpenAI-compatible presets.
+- [docs/datasets-and-pin.md](docs/datasets-and-pin.md): dataset scenarios and `pupil pin`.
 - [docs/fixtures.md](docs/fixtures.md): stub external backends.
 - [docs/product-direction.md](docs/product-direction.md): product direction and what is next.
 - [docs/quickstart.md](docs/quickstart.md): from install to a gated pull request.
