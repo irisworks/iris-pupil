@@ -8,20 +8,10 @@ version.
 
 ## [Unreleased]
 
-### Changed
-
-- `examples/scenarios/iris-basic.yaml` no longer requires manual scoring, so it ends `pass` instead of `needs_review` against the mock agent. The README now describes only shipped drivers and its sample scenario passes schema validation, which a test checks (IRIS-285).
-
-### Added
-
-- `pupil init [dir]`: scaffolds `pupil.config.yaml`, `evals/hello.yaml` and a GitHub Actions workflow using the Pupil Action. It never overwrites an existing file without `--force` (and writes nothing if any file is taken); `--preset`, `--base-url`, `--api-key-env` and `--no-ci` tailor it. Only env var names are written, never keys. `docs/quickstart.md` walks from install to a green run on your own agent (IRIS-285).
-- `openai-chat` and `openai-responses` driver presets for OpenAI-compatible `/chat/completions` and `/responses` endpoints, with driver-held message history (`conversationState: history` on the REST driver), `OPENAI_API_KEY`-style bearer auth by env var name, a mock-agent `/v1` surface and `examples/openai-chat/`. `RestDriverConfig.createConversation` is now optional at the type level (still required unless `conversationState` is set). See `docs/openai-presets.md` (IRIS-286).
-- `action.yml`: a composite GitHub Action wrapping `pupil run --baseline --junit` with an updatable PR comment (counts and verdicts only), an artifact upload and `pupil run`'s exit code as pass/fail. See `docs/github-action.md` (IRIS-284).
-
-## [0.4.0] - YYYY-MM-DD
+## [0.4.0] - 2026-12-16
 
 First published release. Everything below was built before publishing; the repository version had
-stayed at 0.1.0. The release-prep PR sets the date (see `docs/RELEASING.md`).
+stayed at 0.1.0.
 
 ### Added
 
@@ -51,6 +41,13 @@ stayed at 0.1.0. The release-prep PR sets the date (see `docs/RELEASING.md`).
   `0.4.0 (commit 1a2b3c4d5e6f)`; `unknown` when the build had no commit to embed.
 - Release workflow (`.github/workflows/release.yml`) that publishes to npm with provenance on a
   `v*` tag after `npm run check`, and `docs/RELEASING.md` with the two-week release steps.
+- `pupil init [dir]`: scaffolds `pupil.config.yaml`, `evals/hello.yaml` and a GitHub Actions workflow using the Pupil Action. It never overwrites an existing file without `--force` (and writes nothing if any file is taken); `--preset`, `--base-url`, `--api-key-env` and `--no-ci` tailor it. Only env var names are written, never keys. `docs/quickstart.md` walks from install to a green run on your own agent (IRIS-285).
+- `openai-chat` and `openai-responses` driver presets for OpenAI-compatible `/chat/completions` and `/responses` endpoints, with driver-held message history (`conversationState: history` on the REST driver), `OPENAI_API_KEY`-style bearer auth by env var name, a mock-agent `/v1` surface and `examples/openai-chat/`. `RestDriverConfig.createConversation` is now optional at the type level (still required unless `conversationState` is set). See `docs/openai-presets.md` (IRIS-286).
+- `action.yml`: a composite GitHub Action wrapping `pupil run --baseline --junit` with an updatable PR comment (counts and verdicts only), an artifact upload and `pupil run`'s exit code as pass/fail. See `docs/github-action.md` (IRIS-284).
+
+### Changed
+
+- `examples/scenarios/iris-basic.yaml` no longer requires manual scoring, so it ends `pass` instead of `needs_review` against the mock agent. The README now describes only shipped drivers and its sample scenario passes schema validation, which a test checks (IRIS-285).
 
 [Unreleased]: https://github.com/irisworks/iris-pupil/compare/v0.4.0...HEAD
 [0.4.0]: https://github.com/irisworks/iris-pupil/releases/tag/v0.4.0

@@ -1,6 +1,6 @@
 {
   "name": "@irisworks/pupil",
-  "version": "0.1.0",
+  "version": "0.4.0",
   "description": "Continuous quality engineering for AI agents.",
   "type": "module",
   "bin": {
