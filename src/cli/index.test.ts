@@ -2834,7 +2834,8 @@ describe("quarantine and flake tracking (IRIS-287)", () => {
       const quarantined = await run("never", true, ["--json", "--junit", join(dir, "j.xml")]);
       expect(quarantined.code).toBe(0);
       const json = JSON.parse(quarantined.stdout);
-      expect(json.verdict).toBe("pass");
+      // The only scenario is quarantined, so nothing gated the run: skip, not a vacuous pass.
+      expect(json.verdict).toBe("skip");
       expect(json.summary).toMatchObject({ failed: 0, quarantined: 1 });
       expect(json.quarantined).toEqual([
         { scenarioId: "cli-flaky", verdict: "fail", reason: expect.any(String) },
