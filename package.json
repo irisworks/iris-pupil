@@ -41,9 +41,9 @@
     "release:check": "node scripts/check-release.mjs"
   },
   "dependencies": {
-    "commander": "^12.1.0",
-    "yaml": "^2.7.0",
-    "zod": "^3.24.1"
+    "commander": "^15.1.0",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
