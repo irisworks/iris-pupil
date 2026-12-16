@@ -118,7 +118,9 @@ function extractSeedHistory(
 
 function getDelayFromText(text: string, fallback: number): number {
   const match = /__delay:(\d+)__/i.exec(text);
-  return match ? Number(match[1]) : fallback;
+  if (!match) return fallback;
+  const requested = Number(match[1]);
+  return requested > MAX_DELAY_MS ? MAX_DELAY_MS : requested;
 }
 
 function findRule(text: string, rules: IrisMockRule[]): IrisMockRule | undefined {
