@@ -1,6 +1,10 @@
 # Pupil — Product Direction
 
-Status: draft for review · 2026-08-19 · baseline commit `d9265c6`
+Status: draft for review · revision 4 · 2026-12-16 · revisions 1–3 dated 2026-08-19, baseline commit `d9265c6`
+
+Revision 4 (IRIS-285). Retires differentiator 1, marks `pupil observe` as shipped, and records
+the onboarding bet below. Sections 2 and 6 otherwise keep the `d9265c6` snapshot except where
+marked; they were not re-derived from the current tree.
 
 Revision 3. Supersedes revision 2, which described the LLM judge as unimplemented — IRIS-172
 through IRIS-174 shipped it since. Corrected below.
@@ -122,7 +126,7 @@ rather than a live Linear query, so treat issue states as PR-accurate and Linear
 | M5 Langfuse and Live IRIS        | 97, 98 done; 99 (docs polish) canceled — superseded by this issue, IRIS-157                                                                  |
 | M6 v0.2 CI-gateable              | 151, 152, 153, 154, 155, 156 done · **157 (this doc)** in progress — the milestone's last open item                                          |
 | M7 v0.3 Agent-aware              | 158, 160 done · 161 (tool assertions) todo, now unblocked · 159 (traceparent) not started                                                    |
-| M8 v0.4 Continuous               | 163 (invariants), 164 (`pupil observe`) not started                                                                                          |
+| M8 v0.4 Continuous               | 163 (invariants), 164 (`pupil observe`) done                                                                                                 |
 | M9 v0.5 Cheap and repeatable     | 166 (fixture conventions) in review, PR #57 · 165 (seeding) not started                                                                      |
 | M10 v0.6 Broad                   | 167 (second TraceSource, LLM judge, driver registry) — LLM judge shipped (172, 173, 174); second TraceSource and driver registry not started |
 
@@ -200,16 +204,26 @@ findings as Pupil regression cases. Sell "your adversarial findings become perma
 
 ### Surviving differentiators, honestly
 
-Each pass shrinks this list. What is left:
+Each pass shrinks this list. Revision 4 retires the first one. Differentiators are numbered from
+revision 3 so references to them stay stable; the retired one keeps its number.
 
-1. **Reads existing observability instead of being the collector** — confirmed unique vs
-   promptfoo, and structurally required for post-deploy targets.
+1. ~~**Reads existing observability instead of being the collector**~~ **Retired in revision 4.**
+   It was confirmed unique against promptfoo, but it is an implementation property, not something a
+   buyer picks a tool for, and it is not defensible once another tool adds a trace reader. It stays
+   a design commitment (section 1, commitment 3) and an engineering advantage; it is no longer
+   marketing.
 2. **Baseline/regression lineage across stages as the primary artifact**, not eval scores.
    Promptfoo's regression semantics have not been examined closely enough to bank this cleanly
    — verify before it goes in marketing.
 3. **Post-deploy and drift positioning**, plus vendor neutrality as a live buying criterion
-   post-acquisition.
+   post-acquisition. `pupil observe` is now shipped, so this is a claim we can demonstrate rather
+   than promise.
 4. **Config-first with no code and no backend** — `.pupil/` JSON in a repo, no account.
+
+**Positioning (revision 4): "the agent gate you can trust."** The claim is about the gate: a
+failing check names what changed, a check that could not run is reported as not checked (never as
+a pass), and `--require-trace` lets a pipeline turn that into a failure. This leans on
+differentiators 2 to 4 and is something we can show in a run, rather than a feature list.
 
 ### The OTel constraint
 
@@ -271,7 +285,7 @@ Plus repo-level invariants applying to every scenario and all production traffic
 Driving an agent produces a trajectory; fetching a trace produces a trajectory. `run` and
 `observe` become two producers of one structure, and the invariant evaluator never learns which
 it got. **This part shipped** — gap 3 in section 2 is resolved (IRIS-154): the runner already
-builds a `Trajectory`, so `observe` (§6 step 9, not yet started) only needs to be the second
+builds a `Trajectory`, so `observe` (§6 step 9, shipped in revision 4's tree) only needs to be the second
 producer of the same shape, not a second scoring path.
 
 One genuine design question inside it: a driven run is **one sample**, an observation is a
@@ -291,7 +305,7 @@ Same history store, same `RunResult` shape, three baseline selectors over one co
 
 `src/history/compare.ts` already joins runs, and **target identity shipped** (IRIS-155, PR #53):
 every run carries `RunResult.target` with `system`, `environment`, `version`, `fixtureSet`, and
-`mode` (`run` always stamps `"driven"`; `"observed"` arrives with `pupil observe`, step 9). Without
+`mode` (`run` always stamps `"driven"`; `pupil observe`, step 9, stamps `"observed"`). Without
 it a staging run was indistinguishable from a production observation; now `compare` refuses the
 comparison outright — exit 2 — when `system`, `mode`, or `fixtureSet` disagree, and warns on
 `environment`/`version`. Note this landed as a typed top-level field, not as keys inside
@@ -489,7 +503,7 @@ makes observe mode and the continuity claim possible.
    `output_tokens`, `total_tokens`) shipped with IRIS-97/158 and are **not** part of this step.
 8. **✅ Done (IRIS-163) — Invariants** — the `invariants:` block, `maxViolationRate`,
    repo-level policy files (section 4.1).
-9. **⬜ Not started (IRIS-164) — `pupil observe`** — the second `Trajectory` producer. Trace
+9. **✅ Done (IRIS-164) — `pupil observe`** — the second `Trajectory` producer. Trace
    source + filter + window, invariant rates, same `RunResult` into the same store so `compare`
    works unchanged.
 10. **✅ Done (IRIS-165) — Seeding** (section 5.2) — `seed:` block, `replay`, `fork` (driver
@@ -511,7 +525,7 @@ leaving the second `TraceSource` and driver registry as the placeholder's remain
 | ------------------------------- | ----- | ------------------------------------------- | -------------------------------------------------------------------------------------- |
 | **v0.2 — CI-gateable**          | 1–5   | 5/5 done                                    | Runs in `iris-core` CI **advisory / non-blocking**. Correct plumbing, weak assertions. |
 | **v0.3 — Agent-aware**          | 6–7   | step 6 partial, step 7 todo                 | **Internal adoption point.** Blocking gate on trajectory regressions.                  |
-| **v0.4 — Continuous**           | 8–9   | not started                                 | Invariants shared across stages; production drift watch. The claim becomes true.       |
+| **v0.4 — Continuous**           | 8–9   | 8 and 9 done (`observe` shipped, IRIS-164)  | Invariants shared across stages; production drift watch. The claim becomes true.       |
 | **v0.5 — Cheap and repeatable** | 10–11 | step 10 done, step 11 in review             | Seeded state and stubbed tools make the PR tier fast and free.                         |
 | **v0.6 — Broad**                | 12–14 | step 13 (judge) done, 12 and 14 not started | Second trace source, judge, second driver. Open-source launch case.                    |
 
@@ -534,6 +548,27 @@ Two preconditions, cheap now and expensive later:
 - **Baseline hygiene.** Committed (`.pupil/baseline` in git, reviewable, PR-scoped) versus
   CI-cached. Committed fits the git-diffable, no-backend story and should be the documented
   default.
+
+## 7.1 Bet recorded in revision 4: time to first value (IRIS-285)
+
+**Bet.** Adoption is limited less by missing features than by the distance from `npm install` to
+a first green run on the reader's own agent. Before IRIS-285 that distance was long: the
+documented hello-world ended `needs_review` (the bundled example demanded a manual score), the
+README described Slack and MCP drivers that do not exist, and its sample scenario would not pass
+the schema. IRIS-285 ships `pupil init` (config, one runnable scenario, a CI workflow using the
+Pupil GitHub Action), a green bundled example, an honest README, and `docs/quickstart.md`, which
+targets a green run on the reader's own agent in under 15 minutes.
+
+**What is and is not known.** The scaffold-then-run path against the mock agent is covered by an
+automated test. The 15-minute figure has **not** been measured with a person; it is a target.
+
+**How we will know.** Have two engineers who have not used Pupil follow the quickstart cold,
+timing it and noting where they stall. If either exceeds 15 minutes, the stall points become the
+next issues. Longer term, count `pupil init` followed by a CI-green run if telemetry or
+volunteered feedback ever allows; there is no telemetry today and none is proposed here.
+
+**Review date: 26 January 2027.** On that date decide whether to keep investing in onboarding
+(for example more presets or an interactive `init`) or move on to the v0.6 items.
 
 ## 8. Worked example: irisworks/iris-core
 

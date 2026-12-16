@@ -1,120 +1,135 @@
 # Pupil
 
-**Continuous quality engineering for AI agents.**
+**The agent gate you can trust.**
 
-Pupil is an open source framework for testing, evaluating, and preventing regressions in AI agents.
+Pupil is an open source CLI that runs repeatable checks against an AI agent and fails your
+pipeline when a change makes the agent worse. It drives the agent through its public interface, so
+it works with any framework, and it reads the traces you already collect instead of asking you to
+instrument anything.
 
-As software engineering has unit tests, integration tests, and end-to-end tests, AI agents need a repeatable way to verify that they continue to perform correctly as prompts, tools, models, and workflows evolve.
+Green should mean something specific and true. When a check cannot be run, Pupil says so rather
+than counting it as a pass.
 
-Pupil provides that layer.
+---
+
+## Try it in a minute
+
+```bash
+npm install --global @irisworks/pupil@0.4.0
+pupil init                         # pupil.config.yaml, evals/hello.yaml, a CI workflow
+pupil mock-agent --port 5050 &     # a local stand-in agent
+pupil run
+```
+
+```text
+START hello
+PASS hello
+Run <uuid>: pass (1/1 passed, 0 errors)
+```
+
+Then point it at your own agent and gate your pull requests: [docs/quickstart.md](docs/quickstart.md)
+(a target of 15 minutes; it has not yet been timed with a new engineer).
 
 ---
 
 ## Why Pupil?
 
-Building an AI agent is easy.
+Building an AI agent is easy. Knowing it still works after today's change is hard. A prompt edit, a
+model swap or a new tool can break a flow that worked yesterday, and nothing turns red.
 
-Knowing that it still works after today's change is hard.
+Pupil answers the questions a team ends up asking:
 
-Questions every team eventually asks:
-
-- Did this prompt change break an existing workflow?
-- Is the agent taking more turns than before?
-- Which tool call failed?
-- Did task completion improve or regress?
-- How does this version compare to last week's release?
-- What changed between two model versions?
-
-Pupil helps answer these questions with repeatable evaluations and measurable quality metrics.
+- Did this change break a scenario that used to pass?
+- Is the agent taking more turns, or making more tool calls, than before?
+- Which tool did it stop calling?
+- Did latency or cost move past what we accept?
+- Is production traffic still within the rules we test against?
 
 ---
 
-## Core Principles
+## Principles
 
-- **Framework agnostic**
-  Test any AI agent, regardless of the underlying framework.
-
-- **Black-box by default**
-  Evaluate agents through their public interface, just like a real user.
-
-- **Regression first**
-  Detect when previously working scenarios begin to fail.
-
-- **Observability friendly**
-  Integrates with existing tracing platforms such as Langfuse rather than replacing them.
-
-- **Open and extensible**
-  Add new connectors, evaluators, and scoring plugins with minimal effort.
+- **Framework agnostic.** Test any agent that speaks HTTP.
+- **Black-box by default.** Evaluate through the public interface, like a user would.
+- **Regression first.** The core job is noticing that something which worked stopped working.
+- **Observability friendly.** Reads Langfuse traces for tool calls, cost and tokens rather than
+  replacing your tracing.
+- **No backend, no account.** Scenarios are YAML in your repo; run history is JSON in `.pupil/`.
 
 ---
 
-## What Pupil Evaluates
+## What Pupil evaluates
 
-Pupil can measure:
-
-- Task completion
-- Success rate
-- Number of turns
-- Tool usage
-- Latency
-- Cost
-- Human intervention
-- Failure modes
-- Custom business KPIs
+| Check                                | Source of evidence                                   |
+| ------------------------------------ | ---------------------------------------------------- |
+| Reply text and JSON fields           | The agent's response                                 |
+| Latency, turns                       | Measured by Pupil                                    |
+| Tool calls, order and arguments      | Langfuse traces (skipped, loudly, when unavailable)  |
+| Cost and tokens                      | Langfuse traces                                      |
+| Open-ended qualities (tone, policy)  | An optional LLM judge you configure                  |
+| Rules that hold for any conversation | `invariants:`, also evaluated over production traces |
+| Flakiness of nondeterministic agents | `repeat:` with a pass rate; `pupil flaky`            |
+| Change from a known-good run         | `pupil compare` and `pupil run --baseline`           |
 
 ---
 
 ## Architecture
 
 ```text
-                  Pupil
-
-            Evaluation Engine
-                    │
-        ┌───────────┼───────────┐
-        │           │           │
-   Slack Driver   API Driver   MCP Driver
-        │           │           │
-        └───────────┼───────────┘
-                    │
-               AI Agent Runtime
-                    │
-             Langfuse / OTEL / ...
+                    pupil CLI
+                        │
+              Evaluation Engine ── scenarios (YAML)
+                        │          history (.pupil/ JSON)
+                  REST driver
+        ┌───────────────┼────────────────┐
+        │               │                │
+   openai-chat    openai-responses    iris-http
+        └───────────────┼────────────────┘
+                        │  HTTP
+                  Your AI agent
+                        │
+                Langfuse traces ──► read back for tool calls, cost, tokens
 ```
 
-Pupil focuses on orchestrating evaluations and scoring outcomes while leveraging existing observability systems for traces and telemetry.
+Pupil orchestrates scenarios and scores outcomes. The agent is driven over HTTP by one generic REST
+driver with presets for OpenAI-compatible endpoints and IRIS; anything else is configured as request
+templates. Traces come from Langfuse through a `TraceSource` interface. Other transports and trace
+backends are not shipped.
 
 ---
 
-## Example Workflow
+## Example workflow
 
-1. Load an evaluation scenario.
-2. Execute the scenario against the target agent.
-3. Capture the conversation and execution traces.
-4. Evaluate the outcome using one or more scoring strategies.
-5. Store results and compare them against previous runs.
-6. Surface regressions before they reach production.
+1. Write a scenario: a message, and what must be true of the reply.
+2. `pupil run` drives the agent, collects trace evidence and scores every check.
+3. The run is saved to `.pupil/` as JSON.
+4. `pupil compare` (or `pupil run --baseline`) diffs it against a baseline run.
+5. In CI, the exit code and a PR comment tell you whether the change is safe to merge.
+6. `pupil observe` applies the same invariants to production traces on a schedule.
 
 ---
 
-## Example Evaluation
+## Example scenario
 
 ```yaml
-scenario: Book a meeting
-
-input: Schedule a 30 minute meeting with John tomorrow at 2 PM.
-
-expected:
-  - Calendar event created
-  - Invite sent
-  - No clarification required
-
-scores:
-  completion: PASS
-  turns: 2
-  latency_ms: 4200
-  human_intervention: false
+id: refund-window
+name: Agent states the refund window
+input: How long do I have to return an item?
+expect:
+  assertions:
+    - type: contains
+      target: response.text
+      value: 30 days
+  thresholds:
+    - metric: latency_ms
+      max: 30000
 ```
+
+<!-- scenario-sample-end -->
+
+`pupil init` writes a smaller version of this, plus the config that says which agent to drive. See
+[`examples/scenarios`](examples/scenarios) for multi-turn, tool-assertion, judge and invariant
+examples.
 
 ---
 
@@ -186,59 +201,23 @@ release cadence and the release steps, and [CHANGELOG.md](CHANGELOG.md) for what
 
 ## Integrations
 
-Planned integrations include:
+Shipped:
 
-- Iris
-- Slack
-- Microsoft Teams
-- MCP
-- REST APIs
-- Langfuse
-- OpenTelemetry
-- GitHub Actions
-- Playwright
-- Copilot Studio
+- IRIS (`iris-http` preset)
+- OpenAI-compatible endpoints (`openai-chat`, `openai-responses`), see
+  [docs/openai-presets.md](docs/openai-presets.md)
+- Any other HTTP API, through the generic REST driver
+- Langfuse, for trace evidence and `pupil observe`
+- GitHub Actions, see [docs/github-action.md](docs/github-action.md)
 
 Testing an agent that calls external backends? See [`docs/fixtures.md`](docs/fixtures.md) for how
 to stub them out during PR-time evaluation.
 
----
-
-## Roadmap
-
-### Phase 1
-
-- Scenario runner
-- REST driver
-- Langfuse integration
-- Manual scoring
-- Regression history
-
-### Phase 2
-
-- YAML scenario definitions
-- Plugin architecture
-- GitHub Actions integration
-- Automatic regression reports
-- Team dashboards
-
-### Phase 3
-
-- Multi-agent evaluation
-- Benchmark suites
-- Enterprise connectors
-- Hosted Pupil Cloud
-
----
-
-## Philosophy
-
-AI systems should be tested with the same rigor as traditional software.
-
-Pupil brings continuous quality engineering to AI agents by making evaluations repeatable, measurable, and easy to automate.
+Not shipped: other drivers (chat platforms, MCP), other trace backends, a hosted service. Product
+direction and what is next: [docs/product-direction.md](docs/product-direction.md).
 
 ---
 
 ## Origin
 
-Pupil was originally developed as part of the **IRIS** ecosystem and is designed to work with any AI agent framework.
+Pupil was developed as part of the **IRIS** ecosystem and is designed to work with any agent.

@@ -27,6 +27,10 @@ Driver precedence for `pupil run` is `config.driver.config` < the scenario's own
 
 The read-only commands (`list`, `report`, `baseline`, `score`) need nothing from the config but `history.dir`, so an unreadable ambient `pupil.config.yaml` degrades to `.pupil` with a warning instead of failing; naming `--config` or `--profile` explicitly still fails loudly.
 
+## `pupil init` and the quickstart
+
+`pupil init [dir]` (`src/init/scaffold.ts`) writes `pupil.config.yaml`, `evals/hello.yaml` and `.github/workflows/pupil.yml` (the Pupil Action, pinned to `v<cli version>`). It checks every target path before writing any, so a collision (without `--force`) leaves the directory untouched; `--no-ci` skips the workflow. Only env var names are written, never keys, and `--base-url`/`--api-key-env` are validated because they are interpolated into YAML. The defaults point at the local mock agent so the first run is green. `src/init/scaffold.test.ts` runs init in a temp dir and then the generated scenario against the in-process mock agent, and also parses the README's sample scenario with the real schema. User doc: `docs/quickstart.md`. The 15-minute claim there is a target, not a measurement.
+
 ## GitHub Action
 
 `action.yml` (repo root, composite) wraps `pupil run --baseline --junit`; `docs/github-action.md` is the user doc. The PR-comment helper lives in `src/action/` and ships in the npm package (`dist/action/postComment.js`), because the Action installs `@irisworks/pupil@<exact version>` rather than building this repo. `src/action/summary.ts` is the allow-list that decides what a PR comment may contain (counts, verdicts, sanitized scenario ids - never reply text, reasons or tool args); IRIS-274 replaces `toPublicSummary` and keeps `PublicSummary`. Comment failures (fork/read-only token, API errors) never fail the check; the job's result is `pupil run`'s exit code. It only reads the `--json` shape, so it adds no schema change.
