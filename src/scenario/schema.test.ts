@@ -434,3 +434,14 @@ describe("normalizeScenario", () => {
     ).toThrow(/bad\.yaml:seed\.strategy:/);
   });
 });
+
+describe("quarantine", () => {
+  it("is optional, and carried onto the normalized scenario when set", () => {
+    expect(normalizeScenario({ id: "a", input: "hi" }).quarantine).toBeUndefined();
+    expect(normalizeScenario({ id: "a", input: "hi", quarantine: true }).quarantine).toBe(true);
+  });
+
+  it("rejects a non-boolean quarantine", () => {
+    expect(() => normalizeScenario({ id: "a", input: "hi", quarantine: "yes" })).toThrow();
+  });
+});

@@ -13,8 +13,11 @@ export interface NormalizedRun {
 }
 
 function defaultSummary(results: ScenarioResult[]): RunResult["summary"] {
-  const count = (verdict: Verdict) => results.filter((result) => result.verdict === verdict).length;
+  const gating = results.filter((result) => !result.quarantined);
+  const quarantined = results.length - gating.length;
+  const count = (verdict: Verdict) => gating.filter((result) => result.verdict === verdict).length;
   return {
+    ...(quarantined > 0 && { quarantined }),
     total: results.length,
     passed: count(Verdict.Pass),
     failed: count(Verdict.Fail),

@@ -2751,7 +2751,7 @@ describe("pupil run --repeat", () => {
     const output = await runRepeat("online", ["--repeat", "3"]);
     expect(output.code).toBe(0);
     const json = JSON.parse(output.stdout);
-    expect(json.schemaVersion).toBe("1.1");
+    expect(json.schemaVersion).toBe("1.2");
     expect(json.scenarios[0].repeat).toMatchObject({ runs: 3, passed: 3, passRate: 1 });
     expect(json.scenarios[0].attempts).toHaveLength(3);
   }, 20000);
@@ -2763,4 +2763,96 @@ describe("pupil run --repeat", () => {
     expect(json.verdict).toBe("fail");
     expect(json.scenarios[0].repeat).toMatchObject({ passed: 0, runs: 3, requiredPassRate: 0.5 });
   }, 20000);
+});
+
+describe("quarantine and flake tracking (IRIS-287)", () => {
+  it("flags a flaky scenario, and once quarantined it no longer fails the gate but stays visible", async () => {
+    const mock = createIrisMockAgent({ port: 0, rules: [{ match: "hello", reply: "online" }] });
+    const address = await mock.listen();
+    const dir = await mkdtemp(join(tmpdir(), "pupil-flake-"));
+    try {
+      const scenarioPath = join(dir, "scenario.yaml");
+      const configPath = join(dir, "pupil.config.yaml");
+      const historyDir = join(dir, "history");
+      await writeFile(configPath, "scenarios: examples/scenarios\n");
+      const scenarioYaml = (value: string, quarantine: boolean) =>
+        [
+          "id: cli-flaky",
+          "driver:",
+          "  type: rest",
+          "  preset: iris-http",
+          "input: hello",
+          ...(quarantine ? ["quarantine: true"] : []),
+          "expect:",
+          "  assertions:",
+          "    - type: contains",
+          "      target: response.text",
+          `      value: ${value}`,
+          "",
+        ].join("\n");
+      const cli = async (args: string[]) =>
+        waitForCli(
+          spawn(
+            process.execPath,
+            [cliPath, ...args, "--config", configPath, "--history-dir", historyDir],
+            { stdio: ["ignore", "pipe", "pipe"] },
+          ),
+        );
+      const run = async (value: string, quarantine: boolean, extra: string[] = []) => {
+        await writeFile(scenarioPath, scenarioYaml(value, quarantine));
+        return cli([
+          "run",
+          scenarioPath,
+          "--base-url",
+          `http://${address.host}:${address.port}`,
+          "--no-langfuse",
+          ...extra,
+        ]);
+      };
+
+      // Alternate pass/fail: a deliberately flaky scenario.
+      for (const value of ["online", "never", "online", "never", "online"]) {
+        await run(value, false);
+      }
+
+      const flaky = await cli(["flaky", "--json"]);
+      expect(flaky.code).toBe(0);
+      const report = JSON.parse(flaky.stdout);
+      expect(report.scenarios[0]).toMatchObject({
+        scenarioId: "cli-flaky",
+        flaky: true,
+        quarantineReview: true,
+      });
+      expect(report.scenarios[0].passRateCi.low).toBeLessThan(report.scenarios[0].passRate);
+
+      // Un-quarantined, a failing run fails the gate and names the flake.
+      const gated = await run("never", false, ["--json"]);
+      expect(gated.code).toBe(1);
+      expect(JSON.parse(gated.stdout).flaky[0]).toMatchObject({ scenarioId: "cli-flaky" });
+
+      // Quarantined: same failing assertion, exit code unaffected, still loudly reported.
+      const quarantined = await run("never", true, ["--json", "--junit", join(dir, "j.xml")]);
+      expect(quarantined.code).toBe(0);
+      const json = JSON.parse(quarantined.stdout);
+      // The only scenario is quarantined, so nothing gated the run: skip, not a vacuous pass.
+      expect(json.verdict).toBe("skip");
+      expect(json.summary).toMatchObject({ failed: 0, quarantined: 1 });
+      expect(json.quarantined).toEqual([
+        { scenarioId: "cli-flaky", verdict: "fail", reason: expect.any(String) },
+      ]);
+      expect(json.scenarios[0]).toMatchObject({ verdict: "fail", quarantined: true });
+      expect(json.flaky[0]).toMatchObject({ quarantined: true, quarantineReview: false });
+      const xml = await readFile(join(dir, "j.xml"), "utf-8");
+      expect(xml).toContain("quarantined (not gating)");
+      expect(xml).toContain('failures="0"');
+
+      const text = await run("never", true);
+      expect(text.code).toBe(0);
+      expect(text.stdout).toContain("QUARANTINED: 1 scenario");
+      expect(text.stdout).toContain("FLAKY:");
+    } finally {
+      await mock.close();
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 60000);
 });

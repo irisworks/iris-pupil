@@ -226,7 +226,7 @@ describe("repeat and pass-rate gating", () => {
     expect(json.scenarios[0]?.repeat).toMatchObject({ passed: 4, runs: 5 });
     expect(json.scenarios[0]?.attempts).toHaveLength(5);
     const junit = formatJUnitXml(result, { strict: false });
-    expect(junit).toContain("<system-out>4/5 passed (80%, required 80%)");
+    expect(junit).toContain("<system-out>4/5 passed (80%, 95% CI 37.6%-96.4%, required 80%)");
     expect(buildStepSummaryMarkdown(result, {})).toContain(
       "| repeat-basic | pass | 4/5 | 80% | 80% |",
     );
@@ -277,5 +277,62 @@ describe("scenario schema", () => {
     expect(() => normalizeScenario({ ...base, repeat: 1.5 })).toThrow();
     expect(() => normalizeScenario({ ...base, passRate: 0 })).toThrow();
     expect(() => normalizeScenario({ ...base, passRate: 1.1 })).toThrow();
+  });
+});
+
+describe("quarantine", () => {
+  it("a quarantined failure does not fail the run, and is counted separately", async () => {
+    const run1 = await runScenarios(
+      [scenario({ id: "q", quarantine: true }), scenario({ id: "h" })],
+      {
+        driverFactory: (sc, ctx) => scripted(sc.id === "q" ? [BAD] : [OK])(sc, ctx),
+        traceSource: false,
+        judgeProvider: false,
+      },
+    );
+    expect(run1.verdict).toBe(Verdict.Pass);
+    expect(run1.summary).toMatchObject({ total: 2, passed: 1, failed: 0, quarantined: 1 });
+    expect(run1.results.find((r) => r.scenarioId === "q")?.verdict).toBe(Verdict.Fail);
+
+    const json = buildRunJson(run1, { strict: true, historyPath: "x" });
+    expect(json.quarantined).toEqual([
+      { scenarioId: "q", verdict: Verdict.Fail, reason: expect.any(String) },
+    ]);
+    expect(json.scenarios.find((s) => s.scenarioId === "q")?.quarantined).toBe(true);
+
+    const xml = formatJUnitXml(run1, { strict: true });
+    expect(xml).toContain('failures="0"');
+    expect(xml).toContain('skipped="1"');
+    expect(xml).toContain("quarantined (not gating): verdict fail");
+
+    const md = buildStepSummaryMarkdown(run1, {});
+    expect(md).toContain("### Quarantined scenarios");
+    expect(md).toContain("| q | fail |");
+  });
+
+  it("a run where every scenario is quarantined is a skip, not a pass", async () => {
+    const run1 = await runScenarios([scenario({ id: "q", quarantine: true })], {
+      driverFactory: scripted([BAD]),
+      traceSource: false,
+      judgeProvider: false,
+    });
+    expect(run1.verdict).toBe(Verdict.Skip);
+    expect(run1.summary).toMatchObject({ total: 1, passed: 0, failed: 0, quarantined: 1 });
+  });
+
+  it("a runs without quarantine keeps its old summary shape", async () => {
+    const run1 = await runScenarios([scenario({ id: "h" })], {
+      driverFactory: scripted([OK]),
+      traceSource: false,
+      judgeProvider: false,
+    });
+    expect(run1.summary.quarantined).toBeUndefined();
+    expect(buildRunJson(run1, { strict: false, historyPath: "x" }).quarantined).toBeUndefined();
+  });
+
+  it("records the pass-rate confidence interval on a repeated scenario", async () => {
+    const result = await run([OK, BAD, OK, BAD, OK], { repeat: 5, passRate: 0.6 });
+    expect(result.repeat?.passRateCi).toEqual({ low: 0.231, high: 0.882, level: 0.95 });
+    expect(result.scores.find((s) => s.name === "repeat:pass_rate")?.reason).toContain("95% CI");
   });
 });

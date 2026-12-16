@@ -189,3 +189,24 @@ describe("repeat-run fixture (schema 1.1)", () => {
     }
   });
 });
+
+describe("quarantine fixture (schema 1.2)", () => {
+  it("is read, reported and compared with the quarantined scenario visible but not gating", async () => {
+    const read = async (name: string) =>
+      normalizeRunResult(JSON.parse(await readFile(join(fixturesDir, name), "utf-8")), name).run;
+    const quarantined = await read("v1.2-quarantine.json");
+    const legacy = await read("v1.1-repeat.json");
+
+    expect(quarantined.summary.quarantined).toBe(1);
+    expect(quarantined.results[1]).toMatchObject({ verdict: "fail", quarantined: true });
+
+    const json = buildRunJson(quarantined, { strict: true, historyPath: "x" });
+    expect(json.quarantined?.map((entry) => entry.scenarioId)).toEqual(["iris-flaky-booking"]);
+    expect(formatJUnitXml(quarantined, { strict: true })).toContain('failures="0"');
+    expect(buildStepSummaryMarkdown(quarantined, {})).toContain("Quarantined scenarios");
+
+    // Older readers' data stays comparable: no quarantined flag on 1.1 results.
+    expect(legacy.results.every((r) => r.quarantined === undefined)).toBe(true);
+    expect(compareRuns(legacy, quarantined).hasRegressions).toBe(false);
+  });
+});

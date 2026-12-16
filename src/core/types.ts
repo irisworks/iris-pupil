@@ -26,6 +26,24 @@ export function aggregateVerdicts(verdicts: readonly Verdict[]): Verdict {
   }, Verdict.Pass);
 }
 
+/** Verdicts that decide a run: quarantined scenarios report but never gate. */
+export function gatingVerdicts(
+  results: readonly { verdict: Verdict; quarantined?: boolean }[],
+): Verdict[] {
+  return results.filter((result) => !result.quarantined).map((result) => result.verdict);
+}
+
+/**
+ * The run verdict. When every scenario is quarantined nothing gated the run, so
+ * it is Skip rather than a vacuous Pass.
+ */
+export function runVerdict(
+  results: readonly { verdict: Verdict; quarantined?: boolean }[],
+): Verdict {
+  const gating = gatingVerdicts(results);
+  return results.length > 0 && gating.length === 0 ? Verdict.Skip : aggregateVerdicts(gating);
+}
+
 export interface PupilErrorContext {
   file?: string;
   path?: string;
@@ -232,6 +250,12 @@ export interface Scenario {
    * them). Only meaningful when more than one repetition runs.
    */
   passRate?: number;
+  /**
+   * The scenario still runs and is reported, but never gates: its verdict is
+   * excluded from the run verdict, the summary failure counts and the exit code,
+   * and it is listed as quarantined in every report.
+   */
+  quarantine?: boolean;
   sourceFile?: string;
 }
 
@@ -336,6 +360,14 @@ export interface RepeatPercentiles {
   p95: number;
 }
 
+/** Two-sided confidence interval on a proportion, as fractions in [0, 1]. */
+export interface ConfidenceInterval {
+  low: number;
+  high: number;
+  /** Coverage, e.g. 0.95. */
+  level: number;
+}
+
 /**
  * One repetition of a scenario, kept slim (no transcripts) so repeat history
  * stays diffable. The first failing score's reason is kept for triage.
@@ -369,6 +401,8 @@ export interface RepeatSummary {
   passed: number;
   /** passed / runs. */
   passRate: number;
+  /** Wilson interval on `passRate`. Readers compute it from passed/runs when absent. */
+  passRateCi?: ConfidenceInterval;
   /** The pass rate the scenario had to reach to pass the gate. */
   requiredPassRate: number;
   latencyMs: RepeatPercentiles;
@@ -395,6 +429,11 @@ export interface ScenarioResult {
   attempts?: ScenarioAttempt[];
   /** Pass-rate aggregate over `attempts`; absent exactly when `attempts` is. */
   repeat?: RepeatSummary;
+  /**
+   * True when the scenario is quarantined: `verdict` is the real outcome, but it
+   * does not gate. Absent means not quarantined.
+   */
+  quarantined?: boolean;
   sourceFile?: string;
 }
 
@@ -415,6 +454,11 @@ export interface RunResult {
     failed: number;
     needsReview: number;
     errors: number;
+    /**
+     * Quarantined scenarios. They are counted here and in `total` only, never in
+     * passed/failed/needsReview/errors. Absent means none (or a run from before 1.2).
+     */
+    quarantined?: number;
   };
   metadata: Record<string, unknown>;
   target?: TargetIdentity;

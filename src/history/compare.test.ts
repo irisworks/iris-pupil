@@ -432,7 +432,7 @@ describe("rate-aware comparison", () => {
     expect(flaky.status).toBe("unchanged");
     expect(flaky.passRateRegression).toBe(true);
     expect(flaky.regression).toBe(true);
-    expect(flaky.reasons[0]).toMatch(/Pass rate dropped from 100% \(n=10\) to 70% \(n=10\)/);
+    expect(flaky.reasons[0]).toMatch(/Pass rate dropped from 100% \(n=10\) to 70% \(n=10, 95% CI/);
     expect(comparison.summary.passRateRegressions).toBe(1);
     expect(formatRunComparison(comparison)).toContain("pass rate: 100% (n=10) -> 70% (n=10)");
   });
@@ -469,5 +469,78 @@ describe("rate-aware comparison", () => {
     const a = scenario({ scenarioId: "s" });
     const comparison = compareRuns(run("b", [a]), run("c", [a]));
     expect(comparison.scenarios[0]?.beforePassRate).toBeUndefined();
+  });
+});
+
+describe("flake-aware comparison (IRIS-287)", () => {
+  const score = (name: string, verdict: Verdict, reason?: string) => ({
+    name,
+    verdict,
+    reason,
+    metadata: {},
+  });
+
+  it("names the changed behaviour in the regression reasons", () => {
+    const before = run("b", [
+      scenario({ scenarioId: "s", scores: [score("tool_called:search", Verdict.Pass)] }),
+    ]);
+    const after = run("a", [
+      scenario({
+        scenarioId: "s",
+        verdict: Verdict.Fail,
+        scores: [score("tool_called:search", Verdict.Fail, "Tool search was not called")],
+      }),
+    ]);
+    const comparison = compareRuns(before, after);
+    const entry = comparison.scenarios[0]!;
+    expect(entry.regression).toBe(true);
+    expect(entry.changedBehavior).toEqual([
+      {
+        name: "tool_called:search",
+        before: Verdict.Pass,
+        after: Verdict.Fail,
+        reason: "Tool search was not called",
+      },
+    ]);
+    expect(entry.reasons.join("\n")).toContain(
+      "Behavior changed: tool_called:search: pass -> fail (Tool search was not called)",
+    );
+    expect(formatRunComparison(comparison)).toContain("behavior: tool_called:search");
+  });
+
+  it("carries the confidence interval on a pass-rate drop", () => {
+    const repeated = (passed: number) =>
+      scenario({
+        scenarioId: "s",
+        repeat: {
+          runs: 10,
+          passed,
+          passRate: passed / 10,
+          requiredPassRate: 0.5,
+          latencyMs: { p50: 1, p95: 1 },
+        },
+      });
+    const comparison = compareRuns(run("b", [repeated(10)]), run("a", [repeated(6)]));
+    const entry = comparison.scenarios[0]!;
+    expect(entry.passRateRegression).toBe(true);
+    expect(entry.afterPassRateCi?.low).toBeLessThan(0.6);
+    expect(entry.reasons[0]).toContain("95% CI");
+  });
+
+  it("reports but never gates a quarantined regression", () => {
+    const before = run("b", [scenario({ scenarioId: "s" })]);
+    const after = run("a", [
+      scenario({ scenarioId: "s", verdict: Verdict.Fail, quarantined: true }),
+    ]);
+    const comparison = compareRuns(before, after);
+    expect(comparison.hasRegressions).toBe(false);
+    expect(comparison.scenarios[0]).toMatchObject({
+      status: "regressed",
+      regression: false,
+      quarantined: true,
+    });
+    expect(comparison.scenarios[0]!.reasons[0]).toContain("Quarantined (not gating)");
+    expect(comparison.summary.quarantined).toBe(1);
+    expect(formatRunComparison(comparison)).toContain("QUARANTINED REGRESSED");
   });
 });

@@ -1,4 +1,6 @@
 import type { RunComparison } from "../history/compare.js";
+import { formatInterval, wilsonInterval } from "../core/stats.js";
+import { formatFlakeLine, type FlakeReport, type ScenarioFlakeStats } from "../history/flake.js";
 import { SCHEMA_VERSION } from "../core/schemaVersion.js";
 import {
   Verdict,
@@ -32,6 +34,17 @@ export interface RunJsonScenario {
   repeat?: RepeatSummary;
   /** Every repetition, in order; present exactly when `repeat` is. */
   attempts?: ScenarioAttempt[];
+  /** True when the scenario is quarantined: reported here but excluded from the gate. */
+  quarantined?: boolean;
+}
+
+/** A quarantined scenario, listed explicitly so quarantine is never silent. */
+export interface RunJsonQuarantined {
+  scenarioId: string;
+  /** The real verdict, which did NOT affect the run verdict or exit code. */
+  verdict: Verdict;
+  /** First non-passing score's reason, when the scenario did not pass. */
+  reason?: string;
 }
 
 export type RunJsonBaseline =
@@ -55,6 +68,10 @@ export interface RunJsonOutput {
   historyPath: string;
   baseline?: RunJsonBaseline;
   toolEvidenceSkips: number;
+  /** Scenarios that ran but did not gate; present only when there are any. */
+  quarantined?: RunJsonQuarantined[];
+  /** Scenarios flagged flaky from run history; present only when there are any. Never affects the exit code. */
+  flaky?: ScenarioFlakeStats[];
 }
 
 /**
@@ -75,13 +92,59 @@ export function countToolEvidenceSkips(run: RunResult): number {
   );
 }
 
+function quarantineReason(result: ScenarioResult): string | undefined {
+  const failing = result.scores.find((score) => verdictSeverity(score.verdict) > 0);
+  return failing ? (failing.reason ?? failing.name) : undefined;
+}
+
+export function quarantinedEntries(run: RunResult): RunJsonQuarantined[] {
+  return run.results
+    .filter((result) => result.quarantined)
+    .sort((a, b) => a.scenarioId.localeCompare(b.scenarioId))
+    .map((result) => {
+      const reason = result.verdict === Verdict.Pass ? undefined : quarantineReason(result);
+      return {
+        scenarioId: result.scenarioId,
+        verdict: result.verdict,
+        ...(reason !== undefined && { reason }),
+      };
+    });
+}
+
+/** Loud console lines for quarantined scenarios and flake flags; empty when there are none. */
+export function formatQuarantineAndFlakeReport(run: RunResult, flake?: FlakeReport): string[] {
+  const lines: string[] = [];
+  const quarantined = quarantinedEntries(run);
+  if (quarantined.length > 0) {
+    lines.push(
+      `QUARANTINED: ${quarantined.length} scenario${quarantined.length === 1 ? "" : "s"} ran but did not gate this run (exit code unaffected):`,
+    );
+    for (const entry of quarantined) {
+      lines.push(
+        `  ${entry.scenarioId}: ${entry.verdict}${entry.reason ? ` - ${entry.reason}` : ""}`,
+      );
+    }
+  }
+  const flaky = (flake?.scenarios ?? []).filter(
+    (stats) => stats.flaky && run.results.some((r) => r.scenarioId === stats.scenarioId),
+  );
+  if (flaky.length > 0) {
+    lines.push(
+      `FLAKY: ${flaky.length} scenario${flaky.length === 1 ? "" : "s"} flagged from history (last ${flake!.runsConsidered} runs, flake rate >= ${formatRatePercent(flake!.threshold)}):`,
+    );
+    for (const stats of flaky) lines.push(`  ${formatFlakeLine(stats)}`);
+  }
+  return lines;
+}
+
 function formatRatePercent(rate: number): string {
   return `${Math.round(rate * 1000) / 10}%`;
 }
 
 /** "4/5 passed (80%, required 80%)" for a repeated scenario. */
 export function formatRepeatSummary(repeat: RepeatSummary): string {
-  return `${repeat.passed}/${repeat.runs} passed (${formatRatePercent(repeat.passRate)}, required ${formatRatePercent(repeat.requiredPassRate)})`;
+  const ci = formatInterval(repeat.passRateCi ?? wilsonInterval(repeat.passed, repeat.runs));
+  return `${repeat.passed}/${repeat.runs} passed (${formatRatePercent(repeat.passRate)}, ${ci}, required ${formatRatePercent(repeat.requiredPassRate)})`;
 }
 
 function formatAttemptLine(attempt: ScenarioAttempt): string {
@@ -142,9 +205,14 @@ export function buildRunJson(
     historyPath: string;
     comparison?: RunComparison;
     baselineRequested?: boolean;
+    flake?: FlakeReport;
   },
 ): RunJsonOutput {
   const baseline = toJsonBaseline(options.comparison, options.baselineRequested ?? false);
+  const quarantined = quarantinedEntries(run);
+  const flaky = (options.flake?.scenarios ?? []).filter(
+    (stats) => stats.flaky && run.results.some((r) => r.scenarioId === stats.scenarioId),
+  );
 
   return {
     schemaVersion: SCHEMA_VERSION,
@@ -154,6 +222,8 @@ export function buildRunJson(
     summary: run.summary,
     historyPath: options.historyPath,
     toolEvidenceSkips: countToolEvidenceSkips(run),
+    ...(quarantined.length > 0 && { quarantined }),
+    ...(flaky.length > 0 && { flaky }),
     scenarios: [...run.results]
       .sort((a, b) => a.scenarioId.localeCompare(b.scenarioId))
       .map((result) => ({
@@ -161,6 +231,7 @@ export function buildRunJson(
         scenarioName: result.scenarioName,
         verdict: result.verdict,
         metrics: result.metrics,
+        ...(result.quarantined && { quarantined: true }),
         ...(result.repeat !== undefined && { repeat: result.repeat }),
         ...(result.attempts !== undefined && { attempts: result.attempts }),
         scores: result.scores.map((score) => ({
@@ -203,6 +274,13 @@ export function formatJUnitXml(run: RunResult, options: { strict: boolean }): st
       const detail = repeatDetail(result);
       const systemOut = detail ? `<system-out>${xmlEscape(detail)}</system-out>` : "";
 
+      if (result.quarantined) {
+        // Visible, never silent: skipped (so CI does not fail) with the real verdict in the message and output.
+        const reason = quarantineReason(result);
+        const message = `quarantined (not gating): verdict ${result.verdict}${reason ? ` - ${reason}` : ""}`;
+        const out = [message, detail].filter(Boolean).join("\n");
+        return `    <testcase ${attrs}><skipped message="${xmlEscape(message)}"/><system-out>${xmlEscape(out)}</system-out></testcase>`;
+      }
       if (result.verdict === Verdict.Skip) {
         return `    <testcase ${attrs}><skipped/>${systemOut}</testcase>`;
       }
@@ -229,11 +307,14 @@ export function formatJUnitXml(run: RunResult, options: { strict: boolean }): st
         : `    <testcase ${attrs}/>`;
     });
 
-  const failures = run.results.filter(
+  const gating = run.results.filter((result) => !result.quarantined);
+  const failures = gating.filter(
     (result) => result.verdict !== Verdict.Error && isStrictFailure(result.verdict, options.strict),
   ).length;
-  const errors = run.results.filter((result) => result.verdict === Verdict.Error).length;
-  const skipped = run.results.filter((result) => result.verdict === Verdict.Skip).length;
+  const errors = gating.filter((result) => result.verdict === Verdict.Error).length;
+  const skipped = run.results.filter(
+    (result) => result.quarantined || result.verdict === Verdict.Skip,
+  ).length;
   const timeSeconds = (Date.parse(run.completedAt) - Date.parse(run.startedAt)) / 1000 || 0;
 
   return [
@@ -250,7 +331,7 @@ export function formatJUnitXml(run: RunResult, options: { strict: boolean }): st
 /** Markdown for `$GITHUB_STEP_SUMMARY`. */
 export function buildStepSummaryMarkdown(
   run: RunResult,
-  options: { comparison?: RunComparison },
+  options: { comparison?: RunComparison; flake?: FlakeReport },
 ): string {
   const lines = [
     `## Pupil run \`${run.runId}\``,
@@ -304,6 +385,41 @@ export function buildStepSummaryMarkdown(
         }ms | ${cost} | ${result.attempts!.map((attempt) => attempt.verdict).join(" ")} |`,
       );
     }
+  }
+
+  const quarantined = quarantinedEntries(run);
+  if (quarantined.length > 0) {
+    lines.push(
+      "",
+      "### Quarantined scenarios",
+      "",
+      `> ⚠️ ${quarantined.length} scenario${quarantined.length === 1 ? "" : "s"} ran but did not gate this run. Their verdicts below are real; they do not affect the run verdict or exit code.`,
+      "",
+      "| Scenario | Verdict | Reason |",
+      "| --- | --- | --- |",
+      ...quarantined.map(
+        (entry) => `| ${entry.scenarioId} | ${entry.verdict} | ${entry.reason ?? "-"} |`,
+      ),
+    );
+  }
+
+  const flaky = (options.flake?.scenarios ?? []).filter(
+    (stats) => stats.flaky && run.results.some((r) => r.scenarioId === stats.scenarioId),
+  );
+  if (flaky.length > 0) {
+    lines.push(
+      "",
+      "### Flaky scenarios",
+      "",
+      `Flagged from the last ${options.flake!.runsConsidered} runs (flake rate >= ${formatRatePercent(options.flake!.threshold)}). Consider quarantining the ones not marked quarantined.`,
+      "",
+      "| Scenario | Flake rate | Flips / outcomes | Pass rate (95% CI) | Status |",
+      "| --- | --- | --- | --- | --- |",
+      ...flaky.map(
+        (stats) =>
+          `| ${stats.scenarioId} | ${formatRatePercent(stats.flakeRate)} | ${stats.flips}/${stats.outcomes} | ${formatRatePercent(stats.passRate)} (${formatRatePercent(stats.passRateCi.low)}-${formatRatePercent(stats.passRateCi.high)}) | ${stats.quarantined ? "quarantined" : "review for quarantine"} |`,
+      ),
+    );
   }
 
   const toolSkips = countToolEvidenceSkips(run);

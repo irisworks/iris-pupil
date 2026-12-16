@@ -1,0 +1,21 @@
+# A deliberately flaky scenario, quarantined: it still runs and is reported (and listed under
+# QUARANTINED in the console, --json, JUnit and the step summary) but never fails the gate.
+# `pupil flaky` flags scenarios like this one for quarantine review; remove `quarantine`
+# once it is stable again.
+id: iris-quarantined-flaky
+name: Flaky reply, quarantined
+tags:
+  - iris
+  - quarantine
+driver:
+  type: rest
+  preset: iris-http
+repeat: 5
+passRate: 0.8
+quarantine: true
+input: Hello Iris, confirm you are online.
+expect:
+  assertions:
+    - type: contains
+      target: response.text
+      value: online
