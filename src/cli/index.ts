@@ -253,7 +253,7 @@ program
       for (const file of result.written) {
         console.log(`${result.overwritten.includes(file) ? "Overwrote" : "Created"} ${file}`);
       }
-      const usingMock = result.baseUrl.startsWith("http://127.0.0.1:5050");
+      const usingMock = new URL(result.baseUrl).origin === "http://127.0.0.1:5050";
       console.log("");
       console.log("Next:");
       if (usingMock) {
