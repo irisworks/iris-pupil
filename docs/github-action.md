@@ -58,6 +58,7 @@ jobs:
 | `working-directory` | `.`                   | Where `pupil.config.yaml` and `.pupil/` live.                                            |
 | `comment`           | `true`                | Post/update the PR comment.                                                              |
 | `comment-key`       | empty                 | One comment per key, when several jobs run Pupil on one PR.                              |
+| `comment-author`    | `github-actions[bot]` | Login that owns the comment. Set to your app's login (`my-app[bot]`) with an app token.  |
 | `github-token`      | `${{ github.token }}` | Token for the comment. Use the default or an app/bot token, not a PAT (see below).       |
 | `artifact-name`     | `pupil-results`       | Artifact holding `pupil-result.json` (`pupil run --json`) and `junit.xml`.               |
 
@@ -67,7 +68,7 @@ Outputs: `exit-code` (of `pupil run`) and `result-path`.
 
 The first line of the comment is a hidden marker, `<!-- pupil-action:comment -->` (suffixed with
 `:<comment-key>` when set). On each push the Action lists the PR's comments, finds the one whose
-body starts with the marker **and** was written by a bot account, and edits it; if none exists it
+body starts with the marker **and** was written by the `comment-author` bot account, and edits it; if none exists it
 creates it. A person pasting the marker into their own comment is therefore ignored. Because only
 bot-authored comments are matched, `github-token` must be the default `${{ github.token }}` or a
 GitHub App/bot token; a personal access token posts as a user, the comment is never found again, and

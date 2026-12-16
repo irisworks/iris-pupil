@@ -41,6 +41,13 @@ describe("findMarkedComment", () => {
     expect(api.listComments).toHaveBeenCalledTimes(2);
   });
 
+  it("ignores marked comments from other bot accounts", async () => {
+    const other = { type: "Bot", login: "some-other-app[bot]" };
+    const api = fakeApi([[{ id: 1, body: marker, user: other }]]);
+    expect(await findMarkedComment(api, marker)).toBeUndefined();
+    expect((await findMarkedComment(api, marker, "some-other-app[bot]"))?.id).toBe(1);
+  });
+
   it("does not match a different key's comment", async () => {
     const api = fakeApi([[{ id: 1, body: commentMarker("other"), user: bot }]]);
     expect(await findMarkedComment(api, marker)).toBeUndefined();

@@ -33,6 +33,8 @@ export interface PostCommentInputs {
   resultPath: string;
   exitCode: number;
   commentKey?: string;
+  /** Login of the bot account that owns the comment; defaults to github-actions[bot]. */
+  commentAuthor?: string;
   runUrl?: string;
   pupilVersion?: string;
   pullRequest: PullRequestContext | undefined;
@@ -72,7 +74,7 @@ export async function postComment(inputs: PostCommentInputs): Promise<void> {
   const summary = toPublicSummary(parsed);
   const body = summary ? renderComment(summary, options) : renderNoResultComment(options);
 
-  const result = await upsertComment(inputs.api(), marker, body);
+  const result = await upsertComment(inputs.api(), marker, body, inputs.commentAuthor || undefined);
   if (result.action === "skipped") {
     inputs.notice(`Skipped the PR comment: ${result.reason}.`);
   } else {
@@ -101,6 +103,7 @@ async function main(): Promise<void> {
     resultPath: env.PUPIL_RESULT_PATH ?? "pupil-result.json",
     exitCode: Number.isNaN(exitCode) ? 1 : exitCode,
     commentKey: env.PUPIL_COMMENT_KEY,
+    commentAuthor: env.PUPIL_COMMENT_AUTHOR,
     runUrl,
     pupilVersion: env.PUPIL_VERSION,
     pullRequest,

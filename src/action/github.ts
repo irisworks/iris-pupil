@@ -31,6 +31,9 @@ export type UpsertResult =
   | { action: "updated"; commentId: number }
   | { action: "skipped"; reason: string };
 
+/** Login of the account the default `github.token` comments as. */
+export const DEFAULT_COMMENT_AUTHOR = "github-actions[bot]";
+
 const PAGE_SIZE = 100;
 const MAX_PAGES = 20;
 
@@ -42,11 +45,15 @@ const MAX_PAGES = 20;
 export async function findMarkedComment(
   api: CommentApi,
   marker: string,
+  author = DEFAULT_COMMENT_AUTHOR,
 ): Promise<IssueComment | undefined> {
   for (let page = 1; page <= MAX_PAGES; page++) {
     const comments = await api.listComments(page);
     const hit = comments.find(
-      (comment) => comment.user?.type === "Bot" && (comment.body ?? "").startsWith(marker),
+      (comment) =>
+        comment.user?.type === "Bot" &&
+        comment.user.login === author &&
+        (comment.body ?? "").startsWith(marker),
     );
     if (hit) return hit;
     if (comments.length < PAGE_SIZE) return undefined;
@@ -67,9 +74,10 @@ export async function upsertComment(
   api: CommentApi,
   marker: string,
   body: string,
+  author = DEFAULT_COMMENT_AUTHOR,
 ): Promise<UpsertResult> {
   try {
-    const existing = await findMarkedComment(api, marker);
+    const existing = await findMarkedComment(api, marker, author);
     if (existing) {
       await api.updateComment(existing.id, body);
       return { action: "updated", commentId: existing.id };

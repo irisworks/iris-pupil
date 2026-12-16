@@ -49,6 +49,12 @@ inputs:
     description: Distinguishes comments when several jobs run Pupil on the same PR. Letters, digits, `_` and `-` only.
     required: false
     default: ""
+  comment-author:
+    description: >-
+      Login of the bot account that owns the comment. The default matches the default
+      `github.token`; set it to your GitHub App's login (e.g. `my-app[bot]`) when using an app token.
+    required: false
+    default: "github-actions[bot]"
   github-token:
     description: >-
       Token used to write the PR comment. The default needs `pull-requests: write` on the job.
@@ -113,7 +119,19 @@ runs:
         [ "$IN_BASELINE" = "true" ] && args+=(--baseline)
         [ "$IN_STRICT" = "true" ] && args+=(--strict)
         if [ -n "$IN_EXTRA_ARGS" ]; then
+          # No globbing: `*` in an argument must stay literal.
+          set -f
           read -r -a extra <<< "$IN_EXTRA_ARGS"
+          set +f
+          for word in "${extra[@]}"; do
+            case "$word" in
+              --json|--json=*|--junit|--junit=*)
+                echo "::error title=Pupil::'extra-args' must not contain $word; the Action sets --json and --junit itself."
+                echo "exit-code=1" >> "$GITHUB_OUTPUT"
+                exit 0
+                ;;
+            esac
+          done
           args+=("${extra[@]}")
         fi
         args+=(--json --junit "$out/junit.xml")
@@ -137,6 +155,7 @@ runs:
         PUPIL_RESULT_PATH: ${{ steps.run.outputs.result-path }}
         PUPIL_EXIT_CODE: ${{ steps.run.outputs.exit-code }}
         PUPIL_COMMENT_KEY: ${{ inputs.comment-key }}
+        PUPIL_COMMENT_AUTHOR: ${{ inputs.comment-author }}
         PUPIL_VERSION: ${{ inputs.version }}
       run: |
         helper="$PUPIL_PREFIX/node_modules/@irisworks/pupil/dist/action/postComment.js"

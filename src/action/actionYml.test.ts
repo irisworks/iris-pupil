@@ -25,7 +25,7 @@ describe("action.yml", () => {
   it("never interpolates inputs directly into shell scripts", async () => {
     const { runs } = await load();
     for (const step of runs.steps) {
-      expect(step.run ?? "").not.toMatch(/\$\{\{\s*inputs\./);
+      expect(step.run ?? "").not.toContain("${{");
     }
   });
 
