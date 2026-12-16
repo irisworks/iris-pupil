@@ -310,6 +310,16 @@ describe("quarantine", () => {
     expect(md).toContain("| q | fail |");
   });
 
+  it("a run where every scenario is quarantined is a skip, not a pass", async () => {
+    const run1 = await runScenarios([scenario({ id: "q", quarantine: true })], {
+      driverFactory: scripted([BAD]),
+      traceSource: false,
+      judgeProvider: false,
+    });
+    expect(run1.verdict).toBe(Verdict.Skip);
+    expect(run1.summary).toMatchObject({ total: 1, passed: 0, failed: 0, quarantined: 1 });
+  });
+
   it("a runs without quarantine keeps its old summary shape", async () => {
     const run1 = await runScenarios([scenario({ id: "h" })], {
       driverFactory: scripted([OK]),

@@ -2,8 +2,7 @@ import { randomUUID } from "node:crypto";
 import { firstString, isRecord } from "../core/json.js";
 import { SCHEMA_VERSION } from "../core/schemaVersion.js";
 import {
-  aggregateVerdicts,
-  gatingVerdicts,
+  runVerdict,
   PupilError,
   type LoadedInvariant,
   type RunResult,
@@ -819,7 +818,7 @@ export async function runScenarios(
   const run: RunResult = {
     schemaVersion: SCHEMA_VERSION,
     runId,
-    verdict: aggregateVerdicts(gatingVerdicts(results)),
+    verdict: runVerdict(results),
     results,
     startedAt,
     completedAt,

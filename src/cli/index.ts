@@ -6,7 +6,7 @@ import { Command, CommanderError, InvalidArgumentError } from "commander";
 import { loadPupilConfig, type PupilConfig } from "../core/config.js";
 import {
   aggregateVerdicts,
-  gatingVerdicts,
+  runVerdict,
   PupilError,
   type Scenario,
   type TargetIdentity,
@@ -771,7 +771,7 @@ program
       };
 
       scenario.verdict = aggregateVerdicts(scenario.scores.map((current) => current.verdict));
-      run.verdict = aggregateVerdicts(gatingVerdicts(run.results));
+      run.verdict = runVerdict(run.results);
       run.summary = summarizeResults(run.results);
       await store.updateRun(run);
 

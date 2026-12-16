@@ -33,6 +33,17 @@ export function gatingVerdicts(
   return results.filter((result) => !result.quarantined).map((result) => result.verdict);
 }
 
+/**
+ * The run verdict. When every scenario is quarantined nothing gated the run, so
+ * it is Skip rather than a vacuous Pass.
+ */
+export function runVerdict(
+  results: readonly { verdict: Verdict; quarantined?: boolean }[],
+): Verdict {
+  const gating = gatingVerdicts(results);
+  return results.length > 0 && gating.length === 0 ? Verdict.Skip : aggregateVerdicts(gating);
+}
+
 export interface PupilErrorContext {
   file?: string;
   path?: string;
