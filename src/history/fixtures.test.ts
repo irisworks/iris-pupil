@@ -138,6 +138,23 @@ describe("normalizeRunResult", () => {
     ).toThrow(/newer than/);
   });
 
+  it("names the scenario fields it defaulted", () => {
+    const { warnings } = normalizeRunResult(minimal, "Run r");
+    expect(warnings).toContainEqual(expect.stringContaining("missing metrics, scores, turns"));
+  });
+
+  it("rejects scenario fields of the wrong type instead of emptying them", () => {
+    const bad = (field: Record<string, unknown>) => ({
+      ...minimal,
+      results: [{ scenarioId: "s", verdict: "pass", ...field }],
+    });
+    expect(() => normalizeRunResult(bad({ scores: "x" }), "Run r")).toThrow(/results\[0\]\.scores/);
+    expect(() => normalizeRunResult(bad({ turns: {} }), "Run r")).toThrow(/results\[0\]\.turns/);
+    expect(() => normalizeRunResult(bad({ metrics: [] }), "Run r")).toThrow(
+      /results\[0\]\.metrics/,
+    );
+  });
+
   it("rejects files that are not runs", () => {
     expect(() => normalizeRunResult({ nope: true }, "Run r")).toThrow(/not a Pupil run result/);
     expect(() => normalizeRunResult({ ...minimal, schemaVersion: "x" }, "Run r")).toThrow(

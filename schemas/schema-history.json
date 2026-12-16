@@ -4,20 +4,20 @@
       "version": "1.0",
       "note": "Initial published schemas locking the existing RunResult, RunComparison, --json output and (provisional) ReplayDiff shapes; adds optional RunResult.schemaVersion and required schemaVersion on the derived documents.",
       "hashes": {
-        "run-result": "5cdff75d86024e4770434a1673df584f2d6296476c59fa117ce16d38eb3bff0d",
-        "run-comparison": "fd9ba3d2d77fda1aaa7661a7fb92017c2b8cc1ab8889c20b547e1ffeca83cdd2",
-        "run-json-output": "5c77d7826e10264c809d33d33b9bd24802bbec96de322f5b177ecd81939f01d6",
-        "replay-diff": "14a82dfab1fb52fa6735bf0d98417b22fbe3fd6d104f67d78f2639e477ca56bb"
+        "run-result": "240fa5574b3c0c8c973ade53d56bfb812db8dd2a160029f5229ba0628f81dbae",
+        "run-comparison": "f7b40e1cdce203ddeeb608688a4ff6bb9cfd0187500519e43d977f5c9373da5f",
+        "run-json-output": "7c3019aa4019e48b7daee73bace9f0691d3293e3d8d7a48b34f7adef168c7dca",
+        "replay-diff": "e3dcf00b2e3e665a93cb11bd1ab624c5e4ab2d24aaa7f4edfcaa3a9e8d739423"
       }
     },
     {
       "version": "1.1",
       "note": "1.1: additive. ScenarioResult gains optional attempts[] (per-repetition verdict, latency, cost, tokens) and repeat (runs, passed, passRate, requiredPassRate, p50/p95 latency and cost) for pupil run --repeat / scenario repeat+passRate; RunJsonOutput scenarios gain the same optional fields; RunComparison scenarios gain optional pass-rate fields and summary.passRateRegressions. Absent means a single run (n=1).",
       "hashes": {
-        "run-result": "910705c6b9d7e78626d31edf550dca2c171a9fcedc3da84482429bbf66406092",
-        "run-comparison": "548206f31effeb01c89d1f751059577da707c9760a30d9e86f5fd0071bca763e",
-        "run-json-output": "7da4135f9b7f8a6c8f50690789ac3835f1b742f5ce234d770ef8748357207a5a",
-        "replay-diff": "1e1f4c917e219d8efcfda39e8fc7aaafad06ce39ff4990494d258adfb623812c"
+        "run-result": "9e4270f8d1af3116a31cfb052c131018f5c1d8393a84244abd1f1a8e4d95a49d",
+        "run-comparison": "839ffea396cfcbafb608ec87ca0f3c11b6178140df608af0437a17f8db7e2eda",
+        "run-json-output": "c33bae10dbfbdc5b2e867c853d89128bd3c3cb98bb237a26807f1034f5ee26e1",
+        "replay-diff": "e3dcf00b2e3e665a93cb11bd1ab624c5e4ab2d24aaa7f4edfcaa3a9e8d739423"
       }
     },
     {

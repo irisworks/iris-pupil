@@ -12,10 +12,6 @@ export interface NormalizedRun {
   warnings: string[];
 }
 
-function ensureArray<T>(value: unknown): T[] {
-  return Array.isArray(value) ? (value as T[]) : [];
-}
-
 function defaultSummary(results: ScenarioResult[]): RunResult["summary"] {
   const gating = results.filter((result) => !result.quarantined);
   const quarantined = results.length - gating.length;
@@ -69,17 +65,41 @@ export function normalizeRunResult(raw: unknown, source: string): NormalizedRun 
     }
   }
 
+  const defaulted = new Set<string>();
+  const arrayField = <T>(entry: Record<string, unknown>, key: string, index: number): T[] => {
+    const value = entry[key];
+    if (Array.isArray(value)) return value as T[];
+    if (value !== undefined) {
+      throw new PupilError(
+        `${source} has a malformed results[${index}].${key} (expected an array).`,
+      );
+    }
+    defaulted.add(key);
+    return [];
+  };
+
   const results = (raw.results as unknown[]).map((entry, index): ScenarioResult => {
     if (!isRecord(entry) || typeof entry.scenarioId !== "string") {
       throw new PupilError(`${source} has a malformed results[${index}] (missing scenarioId).`);
     }
+    if (entry.metrics !== undefined && !isRecord(entry.metrics)) {
+      throw new PupilError(
+        `${source} has a malformed results[${index}].metrics (expected an object).`,
+      );
+    }
+    if (entry.metrics === undefined) defaulted.add("metrics");
     return {
       ...(entry as unknown as ScenarioResult),
-      scores: ensureArray(entry.scores),
-      turns: ensureArray(entry.turns),
-      metrics: isRecord(entry.metrics) ? (entry.metrics as Record<string, number>) : {},
+      scores: arrayField(entry, "scores", index),
+      turns: arrayField(entry, "turns", index),
+      metrics: (entry.metrics as Record<string, number> | undefined) ?? {},
     };
   });
+  if (defaulted.size > 0) {
+    warnings.push(
+      `${source} is missing ${[...defaulted].sort().join(", ")} on some scenarios; defaulted to empty.`,
+    );
+  }
 
   if (raw.target === undefined) {
     warnings.push(
