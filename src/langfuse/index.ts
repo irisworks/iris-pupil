@@ -9,6 +9,7 @@ import type {
   TraceSource,
 } from "../trace/index.js";
 import { trajectoryFromTraceRecord } from "../trace/index.js";
+import { conversationFromTrace, type TraceConversation } from "../trace/turns.js";
 import { resolveTimeBound } from "../observe/time.js";
 
 export interface LangfuseEnrichment {
@@ -20,6 +21,8 @@ export interface LangfuseEnrichment {
   readonly outputTokens?: number;
   readonly totalTokens?: number;
   readonly toolCalls: ToolCall[];
+  /** The first trace's user input and reply text, when readable (see `conversationFromTrace`). */
+  readonly conversation?: TraceConversation;
 }
 
 export interface LangfuseConfig {
@@ -405,6 +408,7 @@ export function extractLangfuseEnrichment(
     grouped.flatMap(({ trace, observations }) => [trace, ...observations]),
   );
   const first = grouped[0]?.trace ?? {};
+  const conversation = conversationFromTrace(first);
 
   return {
     traceId: firstString(first.id, first.traceId, first.trace_id),
@@ -415,6 +419,7 @@ export function extractLangfuseEnrichment(
     outputTokens,
     totalTokens,
     toolCalls,
+    ...(conversation !== undefined && { conversation }),
   };
 }
 
@@ -644,6 +649,7 @@ export class LangfuseTraceSource implements TraceSource {
             outputTokens: direct.outputTokens,
             totalTokens: direct.totalTokens,
             toolCalls: direct.toolCalls,
+            ...(direct.conversation !== undefined && { conversation: direct.conversation }),
             resolvedVia: "traceparent",
           };
         }
