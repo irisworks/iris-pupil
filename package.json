@@ -17,18 +17,28 @@
   "files": [
     "dist",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/irisworks/iris-pupil.git"
+  },
+  "homepage": "https://github.com/irisworks/iris-pupil#readme",
+  "bugs": {
+    "url": "https://github.com/irisworks/iris-pupil/issues"
+  },
   "scripts": {
     "clean": "node -e \"require('fs').rmSync('dist', { recursive: true, force: true })\"",
     "typecheck": "tsc -p tsconfig.json",
-    "build": "npm run clean && tsc -p tsconfig.build.json",
+    "build": "npm run clean && tsc -p tsconfig.build.json && node scripts/write-build-info.mjs",
     "check": "prettier --check . && npm run typecheck && npm run schema:check && npm run build && vitest run",
     "format": "prettier --write .",
     "prepack": "npm run build",
     "test": "npm run build && vitest run",
     "schema:generate": "node scripts/schemas.mjs generate",
-    "schema:check": "node scripts/schemas.mjs check"
+    "schema:check": "node scripts/schemas.mjs check",
+    "release:check": "node scripts/check-release.mjs"
   },
   "dependencies": {
     "commander": "^12.1.0",
@@ -45,6 +55,9 @@
   },
   "engines": {
     "node": ">=20.0.0"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "license": "MIT"
 }
