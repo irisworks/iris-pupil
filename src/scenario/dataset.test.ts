@@ -167,7 +167,9 @@ assertions:
       /never references a \{\{column\}\}/,
     );
     await expect(loadScenarioFileAll(join(root, "noid.yaml"))).rejects.toThrow(/idColumn "nope"/);
-    await expect(loadScenarioFileAll(join(root, "fmt.yaml"))).rejects.toThrow(/infer dataset format/);
+    await expect(loadScenarioFileAll(join(root, "fmt.yaml"))).rejects.toThrow(
+      /infer dataset format/,
+    );
     await expect(loadScenarioFileAll(join(root, "missing.yaml"))).rejects.toThrow(
       /Failed to read dataset/,
     );

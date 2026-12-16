@@ -147,7 +147,10 @@ function formatFor(spec: DatasetSpec, file: string): "csv" | "jsonl" {
   );
 }
 
-export async function loadDatasetRows(spec: DatasetSpec, scenarioFile: string): Promise<DatasetRow[]> {
+export async function loadDatasetRows(
+  spec: DatasetSpec,
+  scenarioFile: string,
+): Promise<DatasetRow[]> {
   const datasetFile = resolve(dirname(scenarioFile), spec.path);
   let text: string;
   try {
@@ -268,7 +271,9 @@ export async function expandDataset(
   const parsedSpec = datasetSchema.safeParse(raw.dataset);
   if (!parsedSpec.success) {
     const details = parsedSpec.error.issues
-      .map((issue) => `${scenarioFile}:dataset.${issue.path.join(".")}: ${issue.message}`.replace(".:", ":"))
+      .map((issue) =>
+        `${scenarioFile}:dataset.${issue.path.join(".")}: ${issue.message}`.replace(".:", ":"),
+      )
       .join("\n");
     throw new PupilError(`Invalid scenario in ${scenarioFile}\n${details}`, {
       file: scenarioFile,
@@ -277,9 +282,12 @@ export async function expandDataset(
   }
   const spec = parsedSpec.data;
   if (typeof raw.id !== "string" || raw.id === "") {
-    throw new PupilError(`Invalid scenario in ${scenarioFile}\n${scenarioFile}:id: id is required`, {
-      file: scenarioFile,
-    });
+    throw new PupilError(
+      `Invalid scenario in ${scenarioFile}\n${scenarioFile}:id: id is required`,
+      {
+        file: scenarioFile,
+      },
+    );
   }
   const baseId = raw.id;
 
