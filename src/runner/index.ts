@@ -721,7 +721,14 @@ export async function runScenario(
   options: RunScenarioOptions = {},
 ): Promise<ScenarioResult> {
   const repeat = resolveRepeat(options.repeat, scenario.repeat);
-  if (repeat === 1) return runScenarioOnce(scenario, options);
+  if (repeat === 1) {
+    if (scenario.passRate !== undefined) {
+      process.stderr.write(
+        `warning: scenario ${scenario.id} sets passRate but runs once (repeat is 1); passRate is ignored. Set repeat: N or pass --repeat N.\n`,
+      );
+    }
+    return runScenarioOnce(scenario, options);
+  }
 
   const requiredPassRate = resolvePassRate(scenario.passRate);
   const runId = options.runId ?? randomUUID();

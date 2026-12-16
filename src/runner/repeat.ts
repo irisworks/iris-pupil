@@ -112,7 +112,12 @@ export function repeatVerdict(
   attempts: readonly ScenarioAttempt[],
   summary: RepeatSummary,
 ): Verdict {
-  if (meetsPassRate(summary)) return Verdict.Pass;
+  if (meetsPassRate(summary)) {
+    // Nothing ran to a verdict: an all-skip scenario stays skipped, not a green pass.
+    return attempts.every((attempt) => attempt.verdict === Verdict.Skip)
+      ? Verdict.Skip
+      : Verdict.Pass;
+  }
   const failing = attempts.filter((attempt) => !attemptPassed(attempt.verdict));
   if (failing.every((attempt) => attempt.verdict === Verdict.Error)) return Verdict.Error;
   if (failing.every((attempt) => attempt.verdict === Verdict.NeedsReview)) {
