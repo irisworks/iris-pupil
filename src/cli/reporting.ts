@@ -1,6 +1,13 @@
 import type { RunComparison } from "../history/compare.js";
 import { SCHEMA_VERSION } from "../core/schemaVersion.js";
-import { Verdict, verdictSeverity, type RunResult } from "../core/types.js";
+import {
+  Verdict,
+  verdictSeverity,
+  type RepeatSummary,
+  type RunResult,
+  type ScenarioAttempt,
+  type ScenarioResult,
+} from "../core/types.js";
 import { NO_SAMPLES_MARKER, NO_TOOL_EVIDENCE_MARKER } from "../eval/toolAssertions.js";
 
 /**
@@ -21,6 +28,10 @@ export interface RunJsonScenario {
   verdict: Verdict;
   metrics: Record<string, number>;
   scores: RunJsonScore[];
+  /** Pass-rate aggregate; present only for scenarios that ran more than once. */
+  repeat?: RepeatSummary;
+  /** Every repetition, in order; present exactly when `repeat` is. */
+  attempts?: ScenarioAttempt[];
 }
 
 export type RunJsonBaseline =
@@ -62,6 +73,43 @@ export function countToolEvidenceSkips(run: RunResult): number {
       ).length,
     0,
   );
+}
+
+function formatRatePercent(rate: number): string {
+  return `${Math.round(rate * 1000) / 10}%`;
+}
+
+/** "4/5 passed (80%, required 80%)" for a repeated scenario. */
+export function formatRepeatSummary(repeat: RepeatSummary): string {
+  return `${repeat.passed}/${repeat.runs} passed (${formatRatePercent(repeat.passRate)}, required ${formatRatePercent(repeat.requiredPassRate)})`;
+}
+
+function formatAttemptLine(attempt: ScenarioAttempt): string {
+  const parts = [`#${attempt.attempt} ${attempt.verdict}`, `${attempt.latencyMs}ms`];
+  if (attempt.costUsd !== undefined) parts.push(`$${attempt.costUsd}`);
+  if (attempt.totalTokens !== undefined) parts.push(`${attempt.totalTokens} tokens`);
+  if (attempt.infraRetries > 0) parts.push(`${attempt.infraRetries} infra retries`);
+  const line = parts.join(", ");
+  return attempt.reason ? `${line} - ${attempt.reason}` : line;
+}
+
+/** Console lines for repeated scenarios; empty when nothing repeated. */
+export function formatRepeatReport(run: RunResult): string[] {
+  const lines: string[] = [];
+  for (const result of run.results) {
+    if (!result.repeat || !result.attempts) continue;
+    const { latencyMs } = result.repeat;
+    lines.push(
+      `${result.scenarioId}: ${formatRepeatSummary(result.repeat)}, latency p50=${latencyMs.p50}ms p95=${latencyMs.p95}ms`,
+    );
+    for (const attempt of result.attempts) lines.push(`  ${formatAttemptLine(attempt)}`);
+  }
+  return lines;
+}
+
+function repeatDetail(result: ScenarioResult): string | undefined {
+  if (!result.repeat || !result.attempts) return undefined;
+  return [formatRepeatSummary(result.repeat), ...result.attempts.map(formatAttemptLine)].join("\n");
 }
 
 export function isStrictFailure(verdict: Verdict, strict: boolean): boolean {
@@ -113,6 +161,8 @@ export function buildRunJson(
         scenarioName: result.scenarioName,
         verdict: result.verdict,
         metrics: result.metrics,
+        ...(result.repeat !== undefined && { repeat: result.repeat }),
+        ...(result.attempts !== undefined && { attempts: result.attempts }),
         scores: result.scores.map((score) => ({
           name: score.name,
           verdict: score.verdict,
@@ -149,14 +199,18 @@ export function formatJUnitXml(run: RunResult, options: { strict: boolean }): st
         result.scenarioName,
       )}" time="${timeSeconds}"`;
 
+      // Per-attempt detail rides along as <system-out> so a passing 4/5 is still inspectable.
+      const detail = repeatDetail(result);
+      const systemOut = detail ? `<system-out>${xmlEscape(detail)}</system-out>` : "";
+
       if (result.verdict === Verdict.Skip) {
-        return `    <testcase ${attrs}><skipped/></testcase>`;
+        return `    <testcase ${attrs}><skipped/>${systemOut}</testcase>`;
       }
       if (result.verdict === Verdict.Error) {
         const reason = result.scores.find((score) => score.verdict === Verdict.Error)?.reason;
         return `    <testcase ${attrs}><error message="${xmlEscape(
           reason ?? "error",
-        )}">${xmlEscape(reason ?? "error")}</error></testcase>`;
+        )}">${xmlEscape(reason ?? "error")}</error>${systemOut}</testcase>`;
       }
       if (isStrictFailure(result.verdict, options.strict)) {
         const failing = result.scores.filter(
@@ -168,9 +222,11 @@ export function formatJUnitXml(run: RunResult, options: { strict: boolean }): st
           .join("\n");
         return `    <testcase ${attrs}><failure message="${xmlEscape(message)}">${xmlEscape(
           body || message,
-        )}</failure></testcase>`;
+        )}</failure>${systemOut}</testcase>`;
       }
-      return `    <testcase ${attrs}/>`;
+      return systemOut
+        ? `    <testcase ${attrs}>${systemOut}</testcase>`
+        : `    <testcase ${attrs}/>`;
     });
 
   const failures = run.results.filter(
@@ -225,6 +281,28 @@ export function buildStepSummaryMarkdown(
           } | ${scenario.reasons.join("; ")} |`,
         );
       }
+    }
+  }
+
+  const repeated = run.results.filter((result) => result.repeat && result.attempts);
+  if (repeated.length > 0) {
+    lines.push(
+      "",
+      "### Repeat runs",
+      "",
+      "| Scenario | Verdict | Passed | Rate | Required | Latency p50 / p95 | Cost p50 / p95 | Attempts |",
+      "| --- | --- | --- | --- | --- | --- | --- | --- |",
+    );
+    for (const result of [...repeated].sort((a, b) => a.scenarioId.localeCompare(b.scenarioId))) {
+      const repeat = result.repeat!;
+      const cost = repeat.costUsd ? `$${repeat.costUsd.p50} / $${repeat.costUsd.p95}` : "-";
+      lines.push(
+        `| ${result.scenarioId} | ${result.verdict} | ${repeat.passed}/${repeat.runs} | ${formatRatePercent(
+          repeat.passRate,
+        )} | ${formatRatePercent(repeat.requiredPassRate)} | ${repeat.latencyMs.p50}ms / ${
+          repeat.latencyMs.p95
+        }ms | ${cost} | ${result.attempts!.map((attempt) => attempt.verdict).join(" ")} |`,
+      );
     }
   }
 

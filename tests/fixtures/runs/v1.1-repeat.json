@@ -1,0 +1,154 @@
+{
+  "schemaVersion": "1.1",
+  "runId": "5f6a1d2e-1111-4a52-9a77-iris-252-repeat",
+  "verdict": "pass",
+  "results": [
+    {
+      "scenarioId": "iris-repeat-flaky",
+      "scenarioName": "Flaky booking reply passes at 80%",
+      "verdict": "pass",
+      "scores": [
+        {
+          "name": "assertion:contains:response.text",
+          "verdict": "pass",
+          "reason": "Expected response.text to contain ok",
+          "value": "ok",
+          "metadata": {
+            "assertion": {
+              "type": "contains",
+              "target": "response.text",
+              "value": "ok",
+              "caseSensitive": false
+            }
+          }
+        },
+        {
+          "name": "repeat:pass_rate",
+          "verdict": "pass",
+          "reason": "4/5 runs passed (80%), required 80%",
+          "value": 0.8,
+          "metadata": {
+            "requiredPassRate": 0.8,
+            "runs": 5,
+            "passed": 4
+          }
+        }
+      ],
+      "turns": [
+        {
+          "index": 0,
+          "user": "Book a standup for tomorrow at 9am",
+          "startedAt": "2026-12-15T18:13:26.821Z",
+          "assertions": [
+            {
+              "name": "assertion:contains:response.text",
+              "verdict": "pass",
+              "reason": "Expected response.text to contain ok",
+              "value": "ok",
+              "metadata": {
+                "assertion": {
+                  "type": "contains",
+                  "target": "response.text",
+                  "value": "ok",
+                  "caseSensitive": false
+                }
+              }
+            }
+          ],
+          "completedAt": "2026-12-15T18:13:26.821Z",
+          "latencyMs": 0,
+          "response": {
+            "text": "ok",
+            "raw": {
+              "text": "ok"
+            }
+          }
+        }
+      ],
+      "startedAt": "2026-12-15T18:13:26.821Z",
+      "completedAt": "2026-12-15T18:13:26.823Z",
+      "metrics": {
+        "turns": 1,
+        "latency_ms": 0,
+        "retries": 0,
+        "repeat_runs": 5,
+        "pass_rate": 0.8
+      },
+      "metadata": {
+        "sessionId": "session-1"
+      },
+      "sourceFile": "examples/scenarios/iris-repeat.yaml",
+      "attempts": [
+        {
+          "attempt": 1,
+          "verdict": "pass",
+          "startedAt": "2026-12-15T18:13:26.821Z",
+          "completedAt": "2026-12-15T18:13:26.822Z",
+          "latencyMs": 1,
+          "infraRetries": 0,
+          "sessionId": "session-1"
+        },
+        {
+          "attempt": 2,
+          "verdict": "pass",
+          "startedAt": "2026-12-15T18:13:26.823Z",
+          "completedAt": "2026-12-15T18:13:26.823Z",
+          "latencyMs": 0,
+          "infraRetries": 0,
+          "sessionId": "session-2"
+        },
+        {
+          "attempt": 3,
+          "verdict": "fail",
+          "startedAt": "2026-12-15T18:13:26.823Z",
+          "completedAt": "2026-12-15T18:13:26.823Z",
+          "latencyMs": 0,
+          "infraRetries": 0,
+          "reason": "Expected response.text to contain ok",
+          "sessionId": "session-3"
+        },
+        {
+          "attempt": 4,
+          "verdict": "pass",
+          "startedAt": "2026-12-15T18:13:26.823Z",
+          "completedAt": "2026-12-15T18:13:26.823Z",
+          "latencyMs": 0,
+          "infraRetries": 0,
+          "sessionId": "session-4"
+        },
+        {
+          "attempt": 5,
+          "verdict": "pass",
+          "startedAt": "2026-12-15T18:13:26.823Z",
+          "completedAt": "2026-12-15T18:13:26.823Z",
+          "latencyMs": 0,
+          "infraRetries": 0,
+          "sessionId": "session-5"
+        }
+      ],
+      "repeat": {
+        "runs": 5,
+        "passed": 4,
+        "passRate": 0.8,
+        "requiredPassRate": 0.8,
+        "latencyMs": {
+          "p50": 0,
+          "p95": 1
+        }
+      }
+    }
+  ],
+  "startedAt": "2026-12-15T18:13:26.820Z",
+  "completedAt": "2026-12-15T18:13:26.824Z",
+  "summary": {
+    "total": 1,
+    "passed": 1,
+    "failed": 0,
+    "needsReview": 0,
+    "errors": 0
+  },
+  "metadata": {},
+  "target": {
+    "mode": "driven"
+  }
+}

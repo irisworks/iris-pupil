@@ -27,6 +27,13 @@ export interface ScenarioComparison {
   status: ScenarioComparisonStatus;
   beforeVerdict?: Verdict;
   afterVerdict?: Verdict;
+  /** Pass rate of each side; a single-run result counts as 0 or 1 (n = 1). */
+  beforePassRate?: number;
+  afterPassRate?: number;
+  beforeRuns?: number;
+  afterRuns?: number;
+  /** True when the pass-rate drop alone (verdicts notwithstanding) is a regression. */
+  passRateRegression?: boolean;
   metrics: MetricDelta[];
   regression: boolean;
   reasons: string[];
@@ -43,6 +50,8 @@ export interface RunComparison {
   targetIdentityUnknown: boolean;
   summary: Record<ScenarioComparisonStatus, number> & {
     metricRegressions: number;
+    /** Scenarios flagged only because their pass rate dropped; absent in comparisons from before 1.1. */
+    passRateRegressions?: number;
   };
 }
 
@@ -50,6 +59,56 @@ export interface CompareRunsOptions {
   latencyRegressionThresholdMs?: number;
   latencyRegressionThresholdPct?: number;
   metricRegressionThresholds?: Record<string, number>;
+  /**
+   * Largest pass-rate drop (a fraction, 0.2 = 20 points) that is NOT a
+   * regression. A drop must exceed it AND be more than one run's worth, so a
+   * single flaky attempt never regresses a scenario. Default 0.2.
+   */
+  passRateDropThreshold?: number;
+}
+
+export const DEFAULT_PASS_RATE_DROP_THRESHOLD = 0.2;
+
+interface PassRateSample {
+  rate: number;
+  runs: number;
+}
+
+/** Legacy and single-run results have no `repeat`; they are n = 1 with a rate of 0 or 1. */
+function passRateOf(result: ScenarioResult | undefined): PassRateSample | undefined {
+  if (!result) return undefined;
+  if (result.repeat && result.repeat.runs > 0) {
+    return { rate: result.repeat.passRate, runs: result.repeat.runs };
+  }
+  return { rate: isPassing(result.verdict) ? 1 : 0, runs: 1 };
+}
+
+function formatPercent(rate: number): string {
+  return `${Math.round(rate * 1000) / 10}%`;
+}
+
+/**
+ * A drop beyond the threshold and larger than one run's worth. Only judged when
+ * at least one side repeated: two single runs are already covered by the
+ * verdict comparison, and n = 1 against n = 1 has no rate to speak of.
+ */
+function detectPassRateRegression(
+  before: PassRateSample | undefined,
+  after: PassRateSample | undefined,
+  threshold: number,
+): { regression: boolean; reason?: string } {
+  if (!before || !after || (before.runs === 1 && after.runs === 1)) return { regression: false };
+  const drop = before.rate - after.rate;
+  const oneRun = 1 / after.runs;
+  if (drop > threshold + 1e-9 && drop > oneRun + 1e-9) {
+    return {
+      regression: true,
+      reason: `Pass rate dropped from ${formatPercent(before.rate)} (n=${before.runs}) to ${formatPercent(
+        after.rate,
+      )} (n=${after.runs}), beyond threshold ${formatPercent(threshold)}`,
+    };
+  }
+  return { regression: false };
 }
 
 function isPassing(verdict: Verdict | undefined): boolean {
@@ -182,10 +241,21 @@ export function compareRuns(
     const status = scenarioStatus(before, after);
     const metrics = compareMetrics(before, after, options);
     const metricRegressions = metrics.filter((metric) => metric.regression);
+    const beforeRate = passRateOf(before);
+    const afterRate = passRateOf(after);
+    const rate = detectPassRateRegression(
+      beforeRate,
+      afterRate,
+      options.passRateDropThreshold ?? DEFAULT_PASS_RATE_DROP_THRESHOLD,
+    );
+    // A verdict regression already says the gate flipped; the rate reason is only
+    // added when the rate dropped under an unchanged (or still-failing) verdict.
+    const passRateRegression = rate.regression && status !== "regressed";
     const reasons = [
       ...(status === "regressed"
         ? [`Verdict regressed from ${before?.verdict} to ${after?.verdict}`]
         : []),
+      ...(passRateRegression && rate.reason ? [rate.reason] : []),
       ...metricRegressions.map(
         (metric) =>
           `${metric.metric} increased by ${metric.delta} beyond threshold ${metric.threshold}`,
@@ -198,8 +268,15 @@ export function compareRuns(
       status,
       beforeVerdict: before?.verdict,
       afterVerdict: after?.verdict,
+      ...(((beforeRate?.runs ?? 1) > 1 || (afterRate?.runs ?? 1) > 1) && {
+        beforePassRate: beforeRate?.rate,
+        afterPassRate: afterRate?.rate,
+        beforeRuns: beforeRate?.runs,
+        afterRuns: afterRate?.runs,
+      }),
+      ...(passRateRegression && { passRateRegression }),
       metrics,
-      regression: status === "regressed" || metricRegressions.length > 0,
+      regression: status === "regressed" || passRateRegression || metricRegressions.length > 0,
       reasons,
     };
   });
@@ -212,10 +289,12 @@ export function compareRuns(
     new: 0,
     removed: 0,
     metricRegressions: 0,
+    passRateRegressions: 0,
   };
   for (const scenario of scenarios) {
     summary[scenario.status] += 1;
     summary.metricRegressions += scenario.metrics.filter((metric) => metric.regression).length;
+    if (scenario.passRateRegression) summary.passRateRegressions += 1;
   }
 
   return {
@@ -232,6 +311,10 @@ export function compareRuns(
 
 function formatValue(value: number | undefined): string {
   return value === undefined ? "<missing>" : String(value);
+}
+
+function formatRateSample(rate: number | undefined, runs: number | undefined): string {
+  return rate === undefined ? "<missing>" : `${formatPercent(rate)} (n=${runs ?? 1})`;
 }
 
 function formatDelta(delta: number | undefined): string {
@@ -318,7 +401,7 @@ export function formatRunComparison(comparison: RunComparison): string {
 
   const lines = [
     `Comparison ${comparison.baseRunId} -> ${comparison.currentRunId}`,
-    `Summary: regressed=${comparison.summary.regressed} fixed=${comparison.summary.fixed} still_failing=${comparison.summary.still_failing} new=${comparison.summary.new} removed=${comparison.summary.removed} unchanged=${comparison.summary.unchanged} metric_regressions=${comparison.summary.metricRegressions}`,
+    `Summary: regressed=${comparison.summary.regressed} fixed=${comparison.summary.fixed} still_failing=${comparison.summary.still_failing} new=${comparison.summary.new} removed=${comparison.summary.removed} unchanged=${comparison.summary.unchanged} metric_regressions=${comparison.summary.metricRegressions}${comparison.summary.passRateRegressions ? ` pass_rate_regressions=${comparison.summary.passRateRegressions}` : ""}`,
   ];
 
   for (const scenario of comparison.scenarios) {
@@ -328,6 +411,14 @@ export function formatRunComparison(comparison: RunComparison): string {
         scenario.afterVerdict ?? "<missing>"
       }`,
     );
+    if (scenario.beforePassRate !== undefined || scenario.afterPassRate !== undefined) {
+      lines.push(
+        `  pass rate: ${formatRateSample(scenario.beforePassRate, scenario.beforeRuns)} -> ${formatRateSample(
+          scenario.afterPassRate,
+          scenario.afterRuns,
+        )}`,
+      );
+    }
     for (const reason of scenario.reasons) {
       lines.push(`  reason: ${reason}`);
     }

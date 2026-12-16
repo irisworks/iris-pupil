@@ -1,0 +1,19 @@
+# Agents are nondeterministic: run the scenario 5 times in fresh conversations and
+# pass when at least 4 of 5 pass (passRate 0.8). `pupil run --repeat N` overrides
+# `repeat`; omit passRate to require every run to pass.
+id: iris-repeat
+name: Iris basic response, repeated
+tags:
+  - iris
+  - repeat
+driver:
+  type: rest
+  preset: iris-http
+repeat: 5
+passRate: 0.8
+input: Hello Iris, confirm you are online.
+expect:
+  assertions:
+    - type: contains
+      target: response.text
+      value: online

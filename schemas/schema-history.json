@@ -9,6 +9,16 @@
         "run-json-output": "7c3019aa4019e48b7daee73bace9f0691d3293e3d8d7a48b34f7adef168c7dca",
         "replay-diff": "e3dcf00b2e3e665a93cb11bd1ab624c5e4ab2d24aaa7f4edfcaa3a9e8d739423"
       }
+    },
+    {
+      "version": "1.1",
+      "note": "1.1: additive. ScenarioResult gains optional attempts[] (per-repetition verdict, latency, cost, tokens) and repeat (runs, passed, passRate, requiredPassRate, p50/p95 latency and cost) for pupil run --repeat / scenario repeat+passRate; RunJsonOutput scenarios gain the same optional fields; RunComparison scenarios gain optional pass-rate fields and summary.passRateRegressions. Absent means a single run (n=1).",
+      "hashes": {
+        "run-result": "9e4270f8d1af3116a31cfb052c131018f5c1d8393a84244abd1f1a8e4d95a49d",
+        "run-comparison": "839ffea396cfcbafb608ec87ca0f3c11b6178140df608af0437a17f8db7e2eda",
+        "run-json-output": "c33bae10dbfbdc5b2e867c853d89128bd3c3cb98bb237a26807f1034f5ee26e1",
+        "replay-diff": "e3dcf00b2e3e665a93cb11bd1ab624c5e4ab2d24aaa7f4edfcaa3a9e8d739423"
+      }
     }
   ]
 }

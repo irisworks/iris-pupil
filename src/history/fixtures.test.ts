@@ -162,3 +162,30 @@ describe("normalizeRunResult", () => {
     );
   });
 });
+
+describe("repeat-run fixture (schema 1.1)", () => {
+  it("compares against single-run history as n=1 in both directions", async () => {
+    const read = async (name: string) =>
+      normalizeRunResult(JSON.parse(await readFile(join(fixturesDir, name), "utf-8")), name).run;
+    const repeated = await read("v1.1-repeat.json");
+    const legacy = await read("v1.0-stamped.json");
+
+    expect(repeated.results[0]?.attempts).toHaveLength(5);
+    expect(repeated.results[0]?.repeat).toMatchObject({ runs: 5, passed: 4, passRate: 0.8 });
+
+    // Same scenario id so the comparison actually pairs them.
+    const asLegacy = {
+      ...legacy,
+      results: [{ ...legacy.results[0]!, scenarioId: "iris-repeat-flaky" }],
+    };
+    for (const [base, current] of [
+      [asLegacy, repeated],
+      [repeated, asLegacy],
+    ] as const) {
+      const comparison = compareRuns(base, current);
+      expect(comparison.scenarios[0]).toMatchObject({ status: "unchanged" });
+      expect(comparison.scenarios[0]?.passRateRegression).toBeUndefined();
+      expect(formatRunComparison(comparison)).toContain("n=5");
+    }
+  });
+});

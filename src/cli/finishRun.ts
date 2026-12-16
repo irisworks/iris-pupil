@@ -14,6 +14,7 @@ import {
   buildStepSummaryMarkdown,
   countToolEvidenceSkips,
   formatJUnitXml,
+  formatRepeatReport,
   isStrictFailure,
 } from "./reporting.js";
 
@@ -111,6 +112,7 @@ export async function finishRun(result: RunResult, options: FinishRunOptions): P
   } else {
     console.log(`Saved run: ${stored.runPath}`);
     console.log(options.summaryLine(result));
+    for (const line of formatRepeatReport(result)) console.log(line);
     const toolSkips = countToolEvidenceSkips(result);
     if (toolSkips > 0) {
       console.log(
