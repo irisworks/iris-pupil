@@ -2858,4 +2858,84 @@ describe("quarantine and flake tracking (IRIS-287)", () => {
       await rm(dir, { recursive: true, force: true });
     }
   }, 60000);
+
+  it("validates a dataset file and lists one scenario per row", () => {
+    const result = spawnSync(
+      process.execPath,
+      [cliPath, "validate", "examples/datasets/refund-questions.yaml"],
+      { encoding: "utf-8" },
+    );
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("3 scenarios");
+    expect(result.stdout).toContain("refund-questions/late-delivery");
+  });
+
+  it("pins a recorded run into a scenario file that pupil run executes", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "pupil-cli-pin-"));
+    const historyDir = join(dir, "history");
+    const out = join(dir, "evals", "pinned.yaml");
+    const mock = createIrisMockAgent({ port: 0 });
+    const address = await mock.listen();
+    try {
+      const runId = "22222222-2222-4222-8222-222222222222";
+      const recorded = runResult(runId, Verdict.Fail);
+      recorded.results[0].turns = [
+        {
+          index: 0,
+          user: "Email me at jane@example.com about order 42",
+          response: { text: "ok" },
+          startedAt: "2026-07-27T00:00:00.000Z",
+          assertions: [],
+        },
+      ];
+      await mkdir(join(historyDir, "runs"), { recursive: true });
+      await writeFile(join(historyDir, "runs", `${runId}.json`), JSON.stringify(recorded));
+
+      await writeFile(
+        join(dir, "pupil.config.yaml"),
+        "scenarios: evals\ndriver:\n  type: rest\n  preset: iris-http\nhistory:\n  dir: history\n",
+      );
+
+      const pin = spawnSync(
+        process.execPath,
+        [cliPath, "pin", runId, "--history-dir", historyDir, "--out", out],
+        { encoding: "utf-8", cwd: dir },
+      );
+      expect(pin.status).toBe(0);
+      expect(pin.stderr).toContain("1 value redacted (1 email)");
+      const written = await readFile(out, "utf-8");
+      expect(written).toContain("[REDACTED_EMAIL]");
+      expect(written).not.toContain("jane@example.com");
+
+      const again = spawnSync(
+        process.execPath,
+        [cliPath, "pin", runId, "--history-dir", historyDir, "--out", out],
+        { encoding: "utf-8", cwd: dir },
+      );
+      expect(again.status).not.toBe(0);
+      expect(again.stderr).toContain("already exists");
+
+      const child = spawn(
+        process.execPath,
+        [
+          cliPath,
+          "run",
+          out,
+          "--history-dir",
+          historyDir,
+          "--no-langfuse",
+          "--base-url",
+          `http://${address.host}:${address.port}`,
+        ],
+        { cwd: dir, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      const run = await waitForCli(child);
+      expect(run.stdout).toContain("REVIEW pinned-scenario-1");
+      expect(run.stdout).toContain("needs_review");
+    } finally {
+      await mock.close();
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 60000);
 });
