@@ -53,7 +53,7 @@ pupil --version
 
 `pupil --version` prints the package version and the commit the build came from (`unknown` if the
 build had no commit to embed), so a result can be tied to the build that produced it. See
-[RELEASING.md](RELEASING.md) for pinning, the release cadence and the release steps.
+[RELEASING.md](docs/RELEASING.md) for pinning, the release cadence and the release steps.
 
 The examples below call `pupil`. From a source checkout, use `node dist/cli/index.js` instead.
 
@@ -308,7 +308,7 @@ rules and prebuilt binaries.
 - [docs/fixtures.md](docs/fixtures.md): stub external backends.
 - [docs/product-direction.md](docs/product-direction.md): product direction and what is next.
 - [docs/quickstart.md](docs/quickstart.md): from install to a gated pull request.
-- [CHANGELOG.md](CHANGELOG.md) and [RELEASING.md](RELEASING.md).
+- [CHANGELOG.md](CHANGELOG.md) and [RELEASING.md](docs/RELEASING.md).
 
 ## Development
 

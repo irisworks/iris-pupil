@@ -40,6 +40,14 @@
     "schema:check": "node scripts/schemas.mjs check",
     "release:check": "node scripts/check-release.mjs"
   },
+  "prettier": {
+    "printWidth": 100,
+    "tabWidth": 2,
+    "useTabs": false,
+    "semi": true,
+    "singleQuote": false,
+    "trailingComma": "all"
+  },
   "dependencies": {
     "commander": "^15.1.0",
     "yaml": "^2.9.1",

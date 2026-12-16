@@ -21,7 +21,7 @@ version.
 ## [0.4.0] - YYYY-MM-DD
 
 First published release. Everything below was built before publishing; the repository version had
-stayed at 0.1.0. The release-prep PR sets the date (see `RELEASING.md`).
+stayed at 0.1.0. The release-prep PR sets the date (see `docs/RELEASING.md`).
 
 ### Added
 
@@ -50,7 +50,7 @@ stayed at 0.1.0. The release-prep PR sets the date (see `RELEASING.md`).
 - `pupil --version` prints the version and the commit the build came from, e.g.
   `0.4.0 (commit 1a2b3c4d5e6f)`; `unknown` when the build had no commit to embed.
 - Release workflow (`.github/workflows/release.yml`) that publishes to npm with provenance on a
-  `v*` tag after `npm run check`, and `RELEASING.md` with the two-week release steps.
+  `v*` tag after `npm run check`, and `docs/RELEASING.md` with the two-week release steps.
 
 [Unreleased]: https://github.com/irisworks/iris-pupil/compare/v0.4.0...HEAD
 [0.4.0]: https://github.com/irisworks/iris-pupil/releases/tag/v0.4.0
