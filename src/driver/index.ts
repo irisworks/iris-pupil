@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { PupilError, type SeedStrategy } from "../core/types.js";
 
@@ -20,6 +21,24 @@ export interface SeedHistoryEntry {
   content: string;
 }
 
+export interface ChatMessage {
+  role: string;
+  content: string;
+}
+
+/**
+ * Opt-in conversation state held by the driver instead of the remote agent, for
+ * stateless chat APIs (OpenAI `/chat/completions`, Responses `input` arrays) that
+ * expect the whole transcript on every request. The driver keeps the messages per
+ * conversation and exposes them to the `send` template as `{{messages}}`; no
+ * `createConversation` request is made.
+ */
+export interface HistoryConversationState {
+  type: "history";
+  /** Messages every conversation starts with, e.g. a system prompt. */
+  initialMessages?: ChatMessage[];
+}
+
 export interface RestDriverConfig {
   baseUrl: string;
   headers?: Record<string, string>;
@@ -27,7 +46,9 @@ export interface RestDriverConfig {
   timeoutMs?: number;
   retries?: number;
   retryStatusCodes?: number[];
-  createConversation: RestRequestTemplate;
+  /** Required unless `conversationState` is set. */
+  createConversation?: RestRequestTemplate;
+  conversationState?: HistoryConversationState;
   send: RestRequestTemplate;
   close?: RestRequestTemplate;
   fork?: RestRequestTemplate;
@@ -44,7 +65,7 @@ export interface RestDriverResponse {
   raw: unknown;
 }
 
-type TemplateValue = string | number | boolean | null | undefined | readonly SeedHistoryEntry[];
+type TemplateValue = string | number | boolean | null | undefined | readonly ChatMessage[];
 type TemplateContext = Record<string, TemplateValue>;
 
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -146,19 +167,40 @@ export class RestDriver implements Driver {
   private readonly retries: number;
   private readonly retryStatusCodes: Set<number>;
   private readonly abortControllers = new Set<AbortController>();
+  private readonly histories = new Map<string, ChatMessage[]>();
 
   constructor(private readonly config: RestDriverConfig) {
     if (!config.baseUrl) {
       throw new PupilError("REST driver requires baseUrl");
+    }
+    if (!config.createConversation && !config.conversationState) {
+      throw new PupilError(
+        "REST driver requires createConversation unless conversationState is set",
+      );
     }
     this.timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.retries = config.retries ?? 0;
     this.retryStatusCodes = new Set(config.retryStatusCodes ?? [...DEFAULT_RETRY_STATUS_CODES]);
   }
 
+  private startHistory(messages: readonly ChatMessage[]): RestConversation {
+    const id = randomUUID();
+    this.histories.set(
+      id,
+      messages.map((message) => ({ ...message })),
+    );
+    return { id, raw: {} };
+  }
+
+  private initialMessages(): ChatMessage[] {
+    return this.config.conversationState?.initialMessages ?? [];
+  }
+
   async createConversation(context: TemplateContext = {}): Promise<RestConversation> {
-    const raw = await this.executeTemplate(this.config.createConversation, context);
-    const idPath = this.config.createConversation.extract?.conversationId ?? "$.sessionId";
+    if (this.config.conversationState) return this.startHistory(this.initialMessages());
+    const template = this.config.createConversation as RestRequestTemplate;
+    const raw = await this.executeTemplate(template, context);
+    const idPath = template.extract?.conversationId ?? "$.sessionId";
     return { id: asString(extractJsonPath(raw, idPath), "conversationId"), raw };
   }
 
@@ -167,6 +209,10 @@ export class RestDriver implements Driver {
     message: string,
     requestContext?: { traceparent?: string },
   ): Promise<RestDriverResponse> {
+    const history = this.config.conversationState ? this.histories.get(conversation.id) : undefined;
+    if (this.config.conversationState && !history) {
+      throw new PupilError(`Unknown conversation ${conversation.id}`);
+    }
     const raw = await this.executeTemplate(
       this.config.send,
       {
@@ -174,14 +220,20 @@ export class RestDriver implements Driver {
         sessionId: conversation.id,
         message,
         text: message,
+        ...(history && { messages: [...history, { role: "user", content: message }] }),
       },
       requestContext?.traceparent,
     );
     const replyPath = this.config.send.extract?.reply ?? "$.text";
-    return { text: asString(extractJsonPath(raw, replyPath), "reply"), raw };
+    const text = asString(extractJsonPath(raw, replyPath), "reply");
+    // Only a completed exchange is recorded, so a failed turn that the runner
+    // retries does not leave an orphan user message in the transcript.
+    history?.push({ role: "user", content: message }, { role: "assistant", content: text });
+    return { text, raw };
   }
 
   async closeConversation(conversation: RestConversation): Promise<void> {
+    this.histories.delete(conversation.id);
     if (!this.config.close) return;
     await this.executeTemplate(this.config.close, {
       conversationId: conversation.id,
@@ -191,11 +243,17 @@ export class RestDriver implements Driver {
 
   supportsSeedStrategy(strategy: SeedStrategy): boolean {
     if (strategy === "replay") return true;
+    if (this.config.conversationState) return true;
     if (strategy === "fork") return this.config.fork !== undefined;
     return this.config.inject !== undefined;
   }
 
   async fork(conversation: RestConversation): Promise<RestConversation> {
+    if (this.config.conversationState) {
+      const history = this.histories.get(conversation.id);
+      if (!history) throw new PupilError(`Unknown conversation ${conversation.id}`);
+      return this.startHistory(history);
+    }
     if (!this.config.fork) {
       throw new PupilError("REST driver has no 'fork' template configured");
     }
@@ -211,6 +269,9 @@ export class RestDriver implements Driver {
     history: readonly SeedHistoryEntry[],
     context: TemplateContext = {},
   ): Promise<RestConversation> {
+    if (this.config.conversationState) {
+      return this.startHistory([...this.initialMessages(), ...history]);
+    }
     if (!this.config.inject) {
       throw new PupilError("REST driver has no 'inject' template configured");
     }
@@ -224,6 +285,7 @@ export class RestDriver implements Driver {
       controller.abort();
     }
     this.abortControllers.clear();
+    this.histories.clear();
   }
 
   private async executeTemplate(

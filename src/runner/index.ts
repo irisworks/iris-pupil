@@ -17,6 +17,10 @@ import {
 } from "../core/types.js";
 import {
   createIrisHttpPreset,
+  createOpenAiChatPreset,
+  createOpenAiResponsesPreset,
+  OPENAI_CHAT_PRESET,
+  OPENAI_RESPONSES_PRESET,
   IRIS_HTTP_PRESET,
   RestDriver,
   RestDriverError,
@@ -291,10 +295,15 @@ export function createDriverForScenario(
     throw new PupilError(`Unsupported driver type: ${scenario.driver.type}`);
   }
 
-  if (scenario.driver.preset === IRIS_HTTP_PRESET) {
+  const preset = scenario.driver.preset;
+  if (
+    preset === IRIS_HTTP_PRESET ||
+    preset === OPENAI_CHAT_PRESET ||
+    preset === OPENAI_RESPONSES_PRESET
+  ) {
     const baseUrl = stringOption(context.config.baseUrl, "driver.config.baseUrl");
     if (!baseUrl) {
-      throw new PupilError("iris-http scenarios require driver.config.baseUrl");
+      throw new PupilError(`${preset} scenarios require driver.config.baseUrl`);
     }
 
     const directOverrides: RestDriverConfigOverrides = {};
@@ -307,18 +316,39 @@ export function createDriverForScenario(
     if (Array.isArray(context.config.retryStatusCodes)) {
       directOverrides.retryStatusCodes = context.config.retryStatusCodes as number[];
     }
+    const overrides = {
+      ...directOverrides,
+      ...(isRecord(context.config.overrides) ? context.config.overrides : {}),
+    };
+    const bearerToken = stringOption(context.config.bearerToken, "driver.config.bearerToken");
 
+    if (preset === IRIS_HTTP_PRESET) {
+      return new RestDriver(
+        createIrisHttpPreset({
+          baseUrl,
+          bearerToken,
+          originChannel: stringOption(context.config.originChannel, "driver.config.originChannel"),
+          originThreadTs: stringOption(
+            context.config.originThreadTs,
+            "driver.config.originThreadTs",
+          ),
+          overrides,
+        }),
+      );
+    }
+
+    const openAiOptions = {
+      baseUrl,
+      bearerToken,
+      model: stringOption(context.config.model, "driver.config.model"),
+      systemPrompt: stringOption(context.config.systemPrompt, "driver.config.systemPrompt"),
+      apiKeyEnv: stringOption(context.config.apiKeyEnv, "driver.config.apiKeyEnv"),
+      overrides,
+    };
     return new RestDriver(
-      createIrisHttpPreset({
-        baseUrl,
-        bearerToken: stringOption(context.config.bearerToken, "driver.config.bearerToken"),
-        originChannel: stringOption(context.config.originChannel, "driver.config.originChannel"),
-        originThreadTs: stringOption(context.config.originThreadTs, "driver.config.originThreadTs"),
-        overrides: {
-          ...directOverrides,
-          ...(isRecord(context.config.overrides) ? context.config.overrides : {}),
-        },
-      }),
+      preset === OPENAI_CHAT_PRESET
+        ? createOpenAiChatPreset(openAiOptions)
+        : createOpenAiResponsesPreset(openAiOptions),
     );
   }
 
