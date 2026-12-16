@@ -38,7 +38,9 @@ jobs:
         run: |
           code=true
           if [ "$EVENT" = "pull_request" ]; then
-            others=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA" | grep -vE '\.md$|^docs/' || true)
+            # Only docs/ and non-test-referenced root docs skip code jobs.
+            # README.md is read by src/init/scaffold.test.ts, so it counts as code.
+            others=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA" | grep -vE '^docs/|^(CHANGELOG|CLAUDE|CONTRIBUTING|SECURITY)\.md$' || true)
             if [ -z "$others" ]; then code=false; fi
           fi
           echo "code=$code" >> "$GITHUB_OUTPUT"
