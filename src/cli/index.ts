@@ -27,6 +27,7 @@ import { loadInvariantFile } from "../invariants/index.js";
 import { LangfuseTraceSource, LangfuseTracePopulationSource } from "../langfuse/index.js";
 import { resolveJudgeConfig } from "../judge/config.js";
 import { LlmJudge } from "../judge/llmJudge.js";
+import { INIT_PRESETS, scaffoldProject, type InitPreset } from "../init/scaffold.js";
 import { createIrisMockAgent } from "../mock/irisMockAgent.js";
 import { buildObserveResult, resolvePopulationQuery } from "../observe/index.js";
 import { resolveTimeBound } from "../observe/time.js";
@@ -208,6 +209,62 @@ program
   .name("pupil")
   .description("Continuous quality engineering for AI agents.")
   .version(formatVersion(buildInfo));
+
+program
+  .command("init")
+  .description(
+    "Scaffold pupil.config.yaml, one runnable scenario and a CI workflow. Never overwrites without --force.",
+  )
+  .argument("[dir]", "Directory to scaffold into", ".")
+  .option("--preset <preset>", `Driver preset: ${INIT_PRESETS.join(" | ")}`, "openai-chat")
+  .option(
+    "--base-url <url>",
+    "Your agent's base URL (default: the local mock agent, so the first run is green)",
+  )
+  .option(
+    "--api-key-env <name>",
+    "Name of the env var holding your key (openai-chat only; the key is never written)",
+  )
+  .option("--no-ci", "Do not write the GitHub Actions workflow")
+  .option("--force", "Overwrite files that already exist", false)
+  .action(
+    async (
+      dir: string,
+      options: {
+        preset: string;
+        baseUrl?: string;
+        apiKeyEnv?: string;
+        ci: boolean;
+        force: boolean;
+      },
+    ) => {
+      if (!(INIT_PRESETS as readonly string[]).includes(options.preset)) {
+        throw new PupilError(`--preset must be one of: ${INIT_PRESETS.join(", ")}`);
+      }
+      const result = await scaffoldProject({
+        dir,
+        preset: options.preset as InitPreset,
+        baseUrl: options.baseUrl,
+        apiKeyEnv: options.apiKeyEnv,
+        pupilVersion: buildInfo.version,
+        ci: options.ci,
+        force: options.force,
+      });
+      for (const file of result.written) {
+        console.log(`${result.overwritten.includes(file) ? "Overwrote" : "Created"} ${file}`);
+      }
+      const usingMock = new URL(result.baseUrl).origin === "http://127.0.0.1:5050";
+      console.log("");
+      console.log("Next:");
+      if (usingMock) {
+        console.log("  pupil mock-agent --port 5050 &   # a local stand-in agent");
+      }
+      console.log("  pupil run");
+      if (!usingMock) {
+        console.log(`  (driving ${result.baseUrl}; set AGENT_BASE_URL to point elsewhere)`);
+      }
+    },
+  );
 
 program
   .command("validate")
