@@ -1,0 +1,188 @@
+name: Pupil
+description: Run Pupil scenarios against an AI agent, gate on regressions, and keep one updatable PR comment.
+author: irisworks
+
+branding:
+  icon: check-circle
+  color: blue
+
+inputs:
+  version:
+    description: >-
+      Exact @irisworks/pupil version to install from npm, e.g. 0.2.0. Required;
+      ranges, dist-tags and `latest` are rejected so CI never changes underneath you.
+    required: true
+  scenarios:
+    description: Scenario file or directory passed to `pupil run`. Empty uses the `scenarios` field of the config.
+    required: false
+    default: ""
+  config:
+    description: Path to pupil.config.yaml (`--config`). Empty uses the default lookup.
+    required: false
+    default: ""
+  profile:
+    description: Config profile (`--profile`).
+    required: false
+    default: ""
+  baseline:
+    description: Compare against the committed `.pupil/baseline` (`--baseline`). A missing baseline warns but does not fail.
+    required: false
+    default: "true"
+  strict:
+    description: Also fail on `needs_review` verdicts (`--strict`).
+    required: false
+    default: "false"
+  extra-args:
+    description: Extra arguments appended to `pupil run`, split on whitespace (no quoting). For example `--require-trace --repeat 3`.
+    required: false
+    default: ""
+  working-directory:
+    description: Directory to run Pupil in (where pupil.config.yaml and .pupil/ live).
+    required: false
+    default: "."
+  comment:
+    description: >-
+      Post and update one PR comment with counts and verdicts. Needs `pull-requests: write`.
+    required: false
+    default: "true"
+  comment-key:
+    description: Distinguishes comments when several jobs run Pupil on the same PR. Letters, digits, `_` and `-` only.
+    required: false
+    default: ""
+  comment-author:
+    description: >-
+      Login of the bot account that owns the comment. The default matches the default
+      `github.token`; set it to your GitHub App's login (e.g. `my-app[bot]`) when using an app token.
+    required: false
+    default: "github-actions[bot]"
+  github-token:
+    description: >-
+      Token used to write the PR comment. The default needs `pull-requests: write` on the job.
+    required: false
+    default: "${{ github.token }}"
+  artifact-name:
+    description: Name of the uploaded artifact holding the run JSON and JUnit report.
+    required: false
+    default: pupil-results
+
+outputs:
+  exit-code:
+    description: Exit code of `pupil run` (0 pass, 1 failure or regression).
+    value: ${{ steps.run.outputs.exit-code }}
+  result-path:
+    description: Path to the `pupil run --json` output.
+    value: ${{ steps.run.outputs.result-path }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install Pupil
+      id: install
+      shell: bash
+      env:
+        PUPIL_VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        if ! [[ "$PUPIL_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+          echo "::error title=Pupil::'version' must be an exact version such as 0.2.0 (got '$PUPIL_VERSION'); ranges, dist-tags and latest are not accepted."
+          exit 1
+        fi
+        node_major="$(node -p 'process.versions.node.split(".")[0]')"
+        if [ "$node_major" -lt 20 ]; then
+          echo "::error title=Pupil::Node 20 or newer is required (found $(node --version)). Add actions/setup-node first."
+          exit 1
+        fi
+        prefix="$RUNNER_TEMP/pupil-cli"
+        npm install --prefix "$prefix" --no-audit --no-fund --loglevel=error "@irisworks/pupil@$PUPIL_VERSION"
+        echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
+
+    - name: Run Pupil
+      id: run
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        PUPIL_PREFIX: ${{ steps.install.outputs.prefix }}
+        IN_SCENARIOS: ${{ inputs.scenarios }}
+        IN_CONFIG: ${{ inputs.config }}
+        IN_PROFILE: ${{ inputs.profile }}
+        IN_BASELINE: ${{ inputs.baseline }}
+        IN_STRICT: ${{ inputs.strict }}
+        IN_EXTRA_ARGS: ${{ inputs.extra-args }}
+      run: |
+        set -uo pipefail
+        out="$RUNNER_TEMP/pupil-results"
+        mkdir -p "$out"
+        args=(run)
+        [ -n "$IN_SCENARIOS" ] && args+=("$IN_SCENARIOS")
+        [ -n "$IN_CONFIG" ] && args+=(--config "$IN_CONFIG")
+        [ -n "$IN_PROFILE" ] && args+=(--profile "$IN_PROFILE")
+        [ "$IN_BASELINE" = "true" ] && args+=(--baseline)
+        [ "$IN_STRICT" = "true" ] && args+=(--strict)
+        if [ -n "$IN_EXTRA_ARGS" ]; then
+          # No globbing: `*` in an argument must stay literal.
+          set -f
+          read -r -a extra <<< "$IN_EXTRA_ARGS"
+          set +f
+          for word in "${extra[@]}"; do
+            case "$word" in
+              --json|--json=*|--junit|--junit=*)
+                echo "::error title=Pupil::'extra-args' must not contain $word; the Action sets --json and --junit itself."
+                echo "exit-code=1" >> "$GITHUB_OUTPUT"
+                exit 0
+                ;;
+            esac
+          done
+          args+=("${extra[@]}")
+        fi
+        args+=(--json --junit "$out/junit.xml")
+        # Never fail here: the comment and artifact steps must still run. The
+        # final step turns this exit code into the Action's pass/fail.
+        "$PUPIL_PREFIX/node_modules/.bin/pupil" "${args[@]}" > "$out/pupil-result.json"
+        code=$?
+        echo "pupil run exited with code $code"
+        {
+          echo "exit-code=$code"
+          echo "result-path=$out/pupil-result.json"
+        } >> "$GITHUB_OUTPUT"
+        exit 0
+
+    - name: Update PR comment
+      if: ${{ always() && inputs.comment == 'true' }}
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        PUPIL_PREFIX: ${{ steps.install.outputs.prefix }}
+        PUPIL_RESULT_PATH: ${{ steps.run.outputs.result-path }}
+        PUPIL_EXIT_CODE: ${{ steps.run.outputs.exit-code }}
+        PUPIL_COMMENT_KEY: ${{ inputs.comment-key }}
+        PUPIL_COMMENT_AUTHOR: ${{ inputs.comment-author }}
+        PUPIL_VERSION: ${{ inputs.version }}
+      run: |
+        helper="$PUPIL_PREFIX/node_modules/@irisworks/pupil/dist/action/postComment.js"
+        if [ ! -f "$helper" ]; then
+          echo "::warning title=Pupil::Pupil $PUPIL_VERSION does not include the PR comment helper; skipping the comment. Use a newer version."
+          exit 0
+        fi
+        # Comment problems are reported as notices/warnings and never fail the check.
+        node "$helper" || true
+
+    - name: Upload results
+      if: ${{ always() }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: |
+          ${{ runner.temp }}/pupil-results/pupil-result.json
+          ${{ runner.temp }}/pupil-results/junit.xml
+        if-no-files-found: warn
+
+    - name: Enforce Pupil result
+      shell: bash
+      env:
+        PUPIL_EXIT_CODE: ${{ steps.run.outputs.exit-code }}
+      run: |
+        # Preserve pupil's own pass/fail: 0 passes, anything else (or a missing code) fails.
+        if [ "${PUPIL_EXIT_CODE:-}" != "0" ]; then
+          echo "::error title=Pupil::pupil run exited with code ${PUPIL_EXIT_CODE:-unknown}."
+          exit "${PUPIL_EXIT_CODE:-1}"
+        fi

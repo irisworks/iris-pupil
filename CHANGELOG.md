@@ -8,6 +8,10 @@ version.
 
 ## [Unreleased]
 
+### Added
+
+- `action.yml`: a composite GitHub Action wrapping `pupil run --baseline --junit` with an updatable PR comment (counts and verdicts only), an artifact upload and `pupil run`'s exit code as pass/fail. See `docs/github-action.md` (IRIS-284).
+
 ## [0.4.0] - YYYY-MM-DD
 
 First published release. Everything below was built before publishing; the repository version had
