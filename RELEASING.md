@@ -10,10 +10,15 @@ A release is a tag. Pushing a `v*` tag runs `.github/workflows/release.yml`, whi
 
 1. refuses the tag unless it is semver, equals `package.json`'s `version`, and has a
    `## [<version>]` section in `CHANGELOG.md` (`scripts/check-release.mjs`);
-2. refuses it unless the tagged commit is on `main` and that version is not already on npm;
+2. refuses it unless the tagged commit is the current tip of `main` and that version is not
+   already on npm;
 3. runs `npm ci` and `npm run check`;
 4. runs `npm publish --provenance --access public`. `prepack` rebuilds, and the build embeds the
-   commit so `pupil --version` shows it.
+   commit so `pupil --version` shows it. A prerelease version (`-rc.1`) is published under the
+   `next` dist-tag, so `npm install @irisworks/pupil` never picks it up.
+
+The guard also refuses a changelog heading that still has the `YYYY-MM-DD` placeholder date (the
+manual dry run allows it). If `main` moves after you tag, delete the tag and re-tag the new tip.
 
 Nothing publishes on a merge or a schedule. Running the workflow by hand (Actions → Release → Run
 workflow, with a tag name) is a **dry run** on `main`: every check runs, `npm publish --dry-run`
@@ -24,8 +29,10 @@ is used, nothing is published.
 - Create an npm automation (or granular publish) token with write access to the `@irisworks`
   scope, and store it as the repository secret **`NPM_TOKEN`** (Settings → Secrets and variables →
   Actions). The token is never written to a file.
-- Optional but recommended: put `NPM_TOKEN` in a GitHub environment limited to `v*` tags and
-  require a reviewer, then add `environment: <name>` to the `publish` job.
+- Required: create a GitHub environment named `npm-publish` (Settings → Environments), restrict
+  its deployment tags to `v*`, add required reviewers, and store `NPM_TOKEN` there as an
+  environment secret. The `publish` job uses this environment, so no one can publish without an
+  approval. Also add a tag protection rule (ruleset) for `v*` so only maintainers can create them.
 - Provenance needs the repository to be public (it is) and `id-token: write`, which the workflow
   sets.
 

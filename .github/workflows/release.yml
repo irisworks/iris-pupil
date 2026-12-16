@@ -27,22 +27,25 @@ jobs:
     if: github.repository == 'irisworks/iris-pupil'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # Holds NPM_TOKEN. Configure this environment with required reviewers and a v* tag rule.
+    environment: npm-publish
     permissions:
       contents: read
       id-token: write # npm provenance
     env:
       TAG: ${{ inputs.tag || github.ref_name }}
       DRY_RUN: ${{ github.event_name == 'workflow_dispatch' }}
+      RELEASE_DRY_RUN: ${{ github.event_name == 'workflow_dispatch' }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           # A real release builds the tag; a rehearsal builds main (the tag need not exist).
           ref: ${{ github.event_name == 'push' && github.ref || 'main' }}
           fetch-depth: 0
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           registry-url: https://registry.npmjs.org
@@ -51,11 +54,11 @@ jobs:
       - name: Guard (semver tag, matches package.json, has a CHANGELOG section)
         run: node scripts/check-release.mjs "$TAG"
 
-      - name: Guard (tagged commit is on main)
+      - name: Guard (tagged commit is the tip of main)
         run: |
           git fetch --quiet origin main
-          git merge-base --is-ancestor HEAD origin/main \
-            || { echo "::error::$TAG is not on main; release from a merged commit"; exit 1; }
+          [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] \
+            || { echo "::error::$TAG is not the tip of main; tag the latest commit on main"; exit 1; }
 
       - name: Guard (version is not already on npm)
         run: |
@@ -78,9 +81,12 @@ jobs:
         run: |
           # `npm publish` runs prepack -> npm run build, which embeds the commit
           # (GITHUB_SHA) that `pupil --version` reports.
+          # A prerelease (v0.5.0-rc.1) goes to the "next" dist-tag, never "latest".
+          TAG_ARGS=()
+          case "${TAG#v}" in *-*) TAG_ARGS=(--tag next) ;; esac
           if [ "$DRY_RUN" = "true" ]; then
             echo "Dry run: nothing is published."
-            npm publish --dry-run --provenance --access public
+            npm publish --dry-run --provenance --access public "${TAG_ARGS[@]}"
           else
-            npm publish --provenance --access public
+            npm publish --provenance --access public "${TAG_ARGS[@]}"
           fi

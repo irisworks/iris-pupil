@@ -14,10 +14,18 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-function check(tag: string, version = "0.4.0", changelog?: string) {
+function check(
+  tag: string,
+  version = "0.4.0",
+  changelog?: string,
+  env: Record<string, string> = {},
+) {
   writeFileSync(join(dir, "package.json"), JSON.stringify({ version }));
   if (changelog !== undefined) writeFileSync(join(dir, "CHANGELOG.md"), changelog);
-  const result = spawnSync(process.execPath, [script, tag, dir], { encoding: "utf-8" });
+  const result = spawnSync(process.execPath, [script, tag, dir], {
+    encoding: "utf-8",
+    env: { ...process.env, RELEASE_DRY_RUN: "", ...env },
+  });
   return { status: result.status, out: result.stdout + result.stderr };
 }
 
@@ -52,6 +60,14 @@ describe("scripts/check-release.mjs", () => {
     const result = check("v0.4.0", "0.4.0", "# Changelog\n\n## [Unreleased]\n");
     expect(result.status).toBe(1);
     expect(result.out).toContain('no "## [0.4.0]" section');
+  });
+
+  it("refuses a placeholder changelog date, except in a dry run", () => {
+    const log = "## [Unreleased]\n\n## [0.4.0] - YYYY-MM-DD\n";
+    const result = check("v0.4.0", "0.4.0", log);
+    expect(result.status).toBe(1);
+    expect(result.out).toContain("placeholder date");
+    expect(check("v0.4.0", "0.4.0", log, { RELEASE_DRY_RUN: "true" }).status).toBe(0);
   });
 
   it("refuses a release with no changelog file", () => {

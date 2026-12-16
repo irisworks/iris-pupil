@@ -134,7 +134,9 @@ describe("pupil CLI", () => {
 
     expect(result.status).toBe(0);
     // dist/buildInfo.json is written by `npm run build`, which `npm test` runs first.
-    expect(result.stdout.trim()).toMatch(/^0\.1\.0 \(commit ([0-9a-f]{12}|unknown)\)$/);
+    expect(result.stdout.trim()).toMatch(
+      /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)? \(commit ([0-9a-f]{12}|unknown)\)$/,
+    );
     expect(result.stderr.trim()).toBe("");
   });
 
