@@ -3,6 +3,8 @@ import { extname, join, resolve } from "node:path";
 import { parseDocument } from "yaml";
 import type { Scenario } from "../core/types.js";
 import { PupilError } from "../core/types.js";
+import { isRecord } from "../core/json.js";
+import { expandDataset } from "./dataset.js";
 import { normalizeScenario } from "./schema.js";
 
 const YAML_EXTENSIONS = new Set([".yaml", ".yml"]);
@@ -44,10 +46,7 @@ export async function discoverScenarioFiles(path: string): Promise<string[]> {
   return found.sort((left, right) => left.localeCompare(right));
 }
 
-export async function loadScenarioFile(file: string): Promise<Scenario> {
-  const absoluteFile = resolve(file);
-  let parsed: unknown;
-
+async function readScenarioDocument(absoluteFile: string): Promise<unknown> {
   try {
     const source = await readFile(absoluteFile, "utf-8");
     const document = parseDocument(source, { prettyErrors: true });
@@ -55,7 +54,7 @@ export async function loadScenarioFile(file: string): Promise<Scenario> {
       const message = document.errors.map((error) => error.message).join("\n");
       throw new PupilError(`Invalid YAML in ${absoluteFile}\n${message}`, { file: absoluteFile });
     }
-    parsed = document.toJSON();
+    return document.toJSON();
   } catch (error) {
     if (error instanceof PupilError) {
       throw error;
@@ -64,7 +63,32 @@ export async function loadScenarioFile(file: string): Promise<Scenario> {
       file: absoluteFile,
     });
   }
+}
 
+/**
+ * Load one scenario file as every scenario it defines: one for a plain file, one
+ * per dataset row for a file with a `dataset:` block (ids `<id>/<row key>`).
+ */
+export async function loadScenarioFileAll(file: string): Promise<Scenario[]> {
+  const absoluteFile = resolve(file);
+  const parsed = await readScenarioDocument(absoluteFile);
+  if (isRecord(parsed) && parsed.dataset !== undefined) {
+    const rows = await expandDataset(parsed, absoluteFile);
+    return rows.map((row) => normalizeScenario(row, absoluteFile));
+  }
+  return [normalizeScenario(parsed, absoluteFile)];
+}
+
+/** Load a file that defines exactly one scenario; a dataset file is an error here, use `loadScenarioFileAll`. */
+export async function loadScenarioFile(file: string): Promise<Scenario> {
+  const absoluteFile = resolve(file);
+  const parsed = await readScenarioDocument(absoluteFile);
+  if (isRecord(parsed) && parsed.dataset !== undefined) {
+    throw new PupilError(
+      `${absoluteFile} defines a dataset and expands to several scenarios; load it with loadScenarioFileAll`,
+      { file: absoluteFile, path: "dataset" },
+    );
+  }
   return normalizeScenario(parsed, absoluteFile);
 }
 
@@ -95,7 +119,7 @@ export function sortScenarios(scenarios: Scenario[]): Scenario[] {
 
 export async function loadScenarios(path: string): Promise<Scenario[]> {
   const files = await discoverScenarioFiles(path);
-  const scenarios = await Promise.all(files.map((file) => loadScenarioFile(file)));
+  const scenarios = (await Promise.all(files.map((file) => loadScenarioFileAll(file)))).flat();
   assertUniqueScenarioIds(scenarios);
   return sortScenarios(scenarios);
 }

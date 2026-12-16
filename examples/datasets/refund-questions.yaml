@@ -1,0 +1,13 @@
+# One scenario per row of refund-questions.jsonl, ids refund-questions/<id>.
+# {{column}} is replaced in turns, assertions, name, tags and metadata.
+id: refund-questions
+name: "Refund question: {{id}}"
+tags: [dataset, refunds]
+dataset:
+  path: refund-questions.jsonl # relative to this file; .csv works the same way
+  idColumn: id # omit to use a short content hash of the row instead
+turns:
+  - user: "{{question}}"
+    expect:
+      - type: contains
+        value: "{{mustMention}}"
