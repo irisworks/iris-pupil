@@ -8,6 +8,19 @@ version.
 
 ## [Unreleased]
 
+### Added
+
+- Dataset-driven scenarios (IRIS-253): a `dataset:` block (CSV or JSONL, `idColumn` optional) generates
+  one scenario per row, with `{{column}}` templating into turns, assertions and other fields. Ids are
+  `<id>/<row key>` (the `idColumn` value or a short content hash), so baselines survive reordering.
+  Empty datasets, missing columns, duplicate ids and ragged rows fail at load time. `pupil validate`
+  lists the generated scenarios. New `loadScenarioFileAll`; `loadScenarioFile` rejects dataset files.
+- `pupil pin <runId|traceId> --out evals/x.yaml`: writes a scenario from a recorded run or a production
+  trace, with user turns filled in, assertion stubs as comments, `expect.manual` so it stays at
+  `needs_review` until reviewed, and best-effort redaction of secrets and PII (`--no-redact` to
+  disable). `TraceRecord` gains an optional `conversation` (user turns and reply) read from the trace
+  input and output; it is never written into run results, so no result schema changed.
+
 ## [0.4.0] - 2026-12-16
 
 First published release. Everything below was built before publishing; the repository version had

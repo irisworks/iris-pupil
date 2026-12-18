@@ -171,6 +171,23 @@ describe("Langfuse config resolution", () => {
 });
 
 describe("Langfuse payload extraction", () => {
+  it("carries the trace's user input and reply as a conversation for pupil pin", () => {
+    const enrichment = extractLangfuseEnrichment({
+      traces: [
+        {
+          id: "trace-1",
+          input: { messages: [{ role: "user", content: "Where is my order?" }] },
+          output: { text: "Shipped." },
+        },
+      ],
+    });
+    expect(enrichment?.conversation).toEqual({
+      userTurns: ["Where is my order?"],
+      finalResponse: "Shipped.",
+    });
+    expect(extractLangfuseEnrichment({ traces: [{ id: "t" }] })?.conversation).toBeUndefined();
+  });
+
   it("uses trace totals without adding their observations again", () => {
     const enrichment = extractLangfuseEnrichment({
       traces: [

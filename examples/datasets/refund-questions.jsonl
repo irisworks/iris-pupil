@@ -1,0 +1,3 @@
+{"id": "late-delivery", "question": "My order arrived two days late. Can I get a refund?", "mustMention": "refund"}
+{"id": "wrong-item", "question": "I received the wrong item. What are my options?", "mustMention": "replacement"}
+{"id": "changed-mind", "question": "I changed my mind about a gift. Can I return it?", "mustMention": "return"}

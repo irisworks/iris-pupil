@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 
 import { realpathSync } from "node:fs";
+import { mkdir, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Command, CommanderError, InvalidArgumentError } from "commander";
 import { formatVersion, readBuildInfo } from "../core/buildInfo.js";
@@ -22,6 +24,8 @@ import {
   JsonRunHistoryStore,
   resolveCompareOptions,
 } from "../history/index.js";
+import { buildPinnedScenario, formatRedactionCounts } from "../pin/index.js";
+import { resolvePinInput } from "../pin/resolve.js";
 import { finishRun } from "./finishRun.js";
 import { loadInvariantFile } from "../invariants/index.js";
 import { LangfuseTraceSource, LangfuseTracePopulationSource } from "../langfuse/index.js";
@@ -34,7 +38,7 @@ import { resolveTimeBound } from "../observe/time.js";
 import { runScenarios, summarizeResults, type RunnerProgressEvent } from "../runner/index.js";
 import {
   assertUniqueScenarioIds,
-  loadScenarioFile,
+  loadScenarioFileAll,
   loadScenarios,
   sortScenarios,
 } from "../scenario/index.js";
@@ -268,11 +272,17 @@ program
 
 program
   .command("validate")
-  .description("Validate one YAML scenario file.")
+  .description("Validate one YAML scenario file (a dataset file is validated row by row).")
   .argument("<file>", "Scenario YAML file")
   .action(async (file: string) => {
-    const scenario = await loadScenarioFile(file);
-    console.log(`Valid scenario: ${scenario.id}`);
+    const scenarios = await loadScenarioFileAll(file);
+    assertUniqueScenarioIds(scenarios);
+    if (scenarios.length === 1 && scenarios[0].metadata.dataset === undefined) {
+      console.log(`Valid scenario: ${scenarios[0].id}`);
+      return;
+    }
+    console.log(`Valid dataset scenario: ${scenarios.length} scenarios`);
+    for (const scenario of scenarios) console.log(`- ${scenario.id}`);
   });
 
 program
@@ -737,6 +747,88 @@ program
           );
         }
       }
+    },
+  );
+
+program
+  .command("pin")
+  .description(
+    "Turn a recorded run or a production trace into a scenario file with assertion stubs to review.",
+  )
+  .argument("<id>", "Run id (from history) or trace id (from the trace backend)")
+  .option("--out <file>", "Write the scenario here (default: print to stdout)")
+  .option("--id <scenarioId>", "Scenario id to write (default: pinned-<source>)")
+  .option("--scenario <id>", "Scenario inside the run to pin (needed when several qualify)")
+  .option("--from <kind>", "Treat <id> as a run or a trace (default: a recorded run wins)")
+  .option("--no-redact", "Keep secrets and PII patterns as they appear (default: redact)")
+  .option("--force", "Overwrite --out if it exists", false)
+  .option("--config <path>", "Path to a Pupil config file (default: pupil.config.yaml)")
+  .option("--profile <name>", "Environment profile from pupil.config.yaml")
+  .option("--history-dir <dir>", "Directory for JSON run history")
+  .action(
+    async (
+      id: string,
+      options: {
+        out?: string;
+        id?: string;
+        scenario?: string;
+        from?: string;
+        redact: boolean;
+        force: boolean;
+        config?: string;
+        profile?: string;
+        historyDir?: string;
+      },
+    ) => {
+      if (options.from !== undefined && options.from !== "run" && options.from !== "trace") {
+        throw new PupilError("--from must be run or trace");
+      }
+      // Config is only needed for the history dir and the Langfuse block; an
+      // unreadable ambient config must not block pinning from a recorded run.
+      let config: PupilConfig | undefined;
+      try {
+        config = await loadPupilConfig(configLoadOptions(options));
+      } catch (error) {
+        if (options.config !== undefined || options.profile !== undefined) throw error;
+      }
+      const store = new JsonRunHistoryStore({
+        dir: options.historyDir ?? config?.history.dir ?? DEFAULT_HISTORY_DIR,
+      });
+      const input = await resolvePinInput({
+        id,
+        ...(options.from !== undefined && { from: options.from as "run" | "trace" }),
+        ...(options.scenario !== undefined && { scenario: options.scenario }),
+        ...(options.id !== undefined && { pinnedId: options.id }),
+        redact: options.redact,
+        store,
+        traceSource: LangfuseTraceSource.fromSettings(config?.langfuse),
+      });
+      const output = buildPinnedScenario(input);
+      if (options.out === undefined) {
+        process.stdout.write(output.yaml);
+      } else {
+        await mkdir(dirname(options.out), { recursive: true });
+        try {
+          await writeFile(options.out, output.yaml, {
+            encoding: "utf-8",
+            flag: options.force ? "w" : "wx",
+          });
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code === "EEXIST") {
+            throw new PupilError(`${options.out} already exists; pass --force to overwrite it`);
+          }
+          throw error;
+        }
+        console.error(`Pinned ${output.id} -> ${options.out}`);
+      }
+      console.error(
+        options.redact
+          ? `Redaction (best effort, not a PII guarantee): ${formatRedactionCounts(output.redactions)}`
+          : "Redaction was off: review the file for secrets and PII before committing.",
+      );
+      console.error(
+        "The scenario asserts nothing yet and stays at needs_review: replace the TODO stubs with assertions.",
+      );
     },
   );
 

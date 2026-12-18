@@ -279,6 +279,12 @@ const rawScenarioSchema = z
       .max(1, "passRate must be at most 1")
       .optional(),
     quarantine: z.boolean().optional(),
+    // Expanded by the loader (see `expandDataset`) before this schema runs on
+    // each generated row; accepted here so `normalizeScenario` on a raw
+    // dataset file reports the real problem instead of "unrecognized key".
+    dataset: z
+      .never({ error: "dataset must be expanded by the loader (use loadScenarioFileAll)" })
+      .optional(),
   })
   .strict()
   .refine((value) => value.input !== undefined || value.turns !== undefined, {

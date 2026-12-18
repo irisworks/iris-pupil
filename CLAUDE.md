@@ -393,6 +393,15 @@ Unversioned legacy files (written before this existed) are read as `1.0`. A run 
 
 **Replay diff (IRIS-248/249):** `ReplayDiff` in `src/core/replayDiff.ts` is a provisional contract so the diff has a schema before its producer exists. IRIS-249 must ship the diff stamped with `schemaVersion`, finalize that type through the workflow above, and add a fixture to `tests/fixtures/replay-diffs/` in the same PR.
 
+## Dataset Scenarios and `pupil pin`
+
+Full user doc: `docs/datasets-and-pin.md`. Code map:
+
+- `src/scenario/dataset.ts`: CSV/JSONL parsing, `{{column}}` substitution, stable row ids, load-time validation. `loadScenarioFileAll` (`src/scenario/loader.ts`) expands a file with a `dataset:` block into one `Scenario` per row; the single-scenario `loadScenarioFile` refuses such a file. The raw scenario schema rejects `dataset` on purpose: expansion happens before normalization, so every generated row goes through the normal schema.
+- Row ids are `<scenario id>/<idColumn value | first 8 hex of sha256(canonical row JSON)>`. Never switch to position-based ids: inserting a row would rename every later scenario and reset its baseline history.
+- `src/trace/turns.ts` is the shared trace-to-turns extraction (`pupil pin` now, `pupil replay` later). `TraceRecord.conversation` carries it; `applyTraceEnrichment` copies explicit fields only, so conversation text never reaches run history and the result schemas are unchanged.
+- `src/pin/`: `redact.ts` (best-effort secret/PII patterns), `index.ts` (renders the scenario YAML; `expect.manual.required` keeps a pin at `needs_review` so it can never pass unreviewed), `resolve.ts` (run id from history, else trace id from the `TraceSource`).
+
 ## What Pupil Is
 
 Pupil is an open source framework for **continuous quality engineering for AI agents**: testing, evaluating, and preventing regressions as prompts, tools, models, and workflows evolve. It originated in the IRIS ecosystem but is designed to be framework agnostic.

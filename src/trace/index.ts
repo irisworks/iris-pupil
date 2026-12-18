@@ -1,4 +1,5 @@
 import { isRecord } from "../core/json.js";
+import type { TraceConversation } from "./turns.js";
 import type { RunResult, ScenarioResult, ToolCall, Trajectory } from "../core/types.js";
 
 export interface TraceRecord {
@@ -20,6 +21,12 @@ export interface TraceRecord {
   readonly toolCalls?: readonly ToolCall[];
   /** Which correlation strategy resolved this trace, when the backend can tell. */
   readonly resolvedVia?: "traceparent" | "session";
+  /**
+   * What the user asked and the agent answered, when the backend returns the
+   * trace's input/output and they are readable. Used by `pupil pin`; never
+   * written into run results.
+   */
+  readonly conversation?: TraceConversation;
 }
 
 export type TraceStatus = "enriched" | "skipped" | "error";
