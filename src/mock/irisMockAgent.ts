@@ -57,6 +57,10 @@ export interface IrisMockAgent {
   close(): Promise<void>;
 }
 
+const MAX_DELAY_MS = 60_000;
+
+class BadRequestError extends Error {}
+
 function json(res: ServerResponse, status: number, body: unknown): void {
   if (res.destroyed || res.writableEnded) return;
 
@@ -82,7 +86,7 @@ function readBody(req: IncomingMessage): Promise<unknown> {
       try {
         resolve(JSON.parse(raw));
       } catch {
-        reject(new Error("invalid JSON body"));
+        reject(new BadRequestError("invalid JSON body"));
       }
     });
   });
@@ -114,7 +118,9 @@ function extractSeedHistory(
 
 function getDelayFromText(text: string, fallback: number): number {
   const match = /__delay:(\d+)__/i.exec(text);
-  return match ? Number(match[1]) : fallback;
+  if (!match) return fallback;
+  const requested = Number(match[1]);
+  return requested > MAX_DELAY_MS ? MAX_DELAY_MS : requested;
 }
 
 function findRule(text: string, rules: IrisMockRule[]): IrisMockRule | undefined {
@@ -165,10 +171,11 @@ export function createIrisMockAgent(
   const pendingTimers = new Set<ReturnType<typeof setTimeout>>();
 
   function schedule(callback: () => void, delayMs: number): void {
+    const boundedDelayMs = Math.min(Math.max(0, delayMs), MAX_DELAY_MS);
     const timer = setTimeout(() => {
       pendingTimers.delete(timer);
       callback();
-    }, delayMs);
+    }, boundedDelayMs);
     pendingTimers.add(timer);
   }
 
@@ -396,7 +403,11 @@ export function createIrisMockAgent(
 
       json(res, 404, { error: "not found" });
     } catch (error) {
-      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+      if (error instanceof BadRequestError) {
+        json(res, 400, { error: error.message });
+        return;
+      }
+      json(res, 500, { error: "internal error" });
     }
   });
 

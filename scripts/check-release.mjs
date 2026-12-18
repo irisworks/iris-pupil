@@ -26,7 +26,8 @@ export function checkRelease(tag, root, { allowPlaceholderDate = false } = {}) {
     errors.push("CHANGELOG.md is missing");
   }
   if (changelog) {
-    const heading = new RegExp(`^## \\[${version.replace(/[.+]/g, "\\$&")}\\].*$`, "m");
+    const escaped = version.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const heading = new RegExp(`^## \\[${escaped}\\].*$`, "m");
     const found = heading.exec(changelog);
     if (!found) {
       errors.push(`CHANGELOG.md has no "## [${version}]" section`);
