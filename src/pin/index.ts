@@ -46,7 +46,12 @@ export function defaultPinnedId(source: PinSource): string {
 }
 
 function commentBlock(lines: readonly string[], indent = ""): string {
-  return lines.map((line) => `${indent}# ${line}`.trimEnd()).join("\n");
+  // Split embedded line breaks first: untrusted text (tool names, ids) must
+  // never be able to start an un-commented YAML line.
+  return lines
+    .flatMap((line) => line.split(/\r\n|[\n\r\u2028\u2029\u0085]/))
+    .map((line) => `${indent}# ${line}`.trimEnd())
+    .join("\n");
 }
 
 function oneLine(text: string): string {
@@ -80,15 +85,21 @@ export function buildPinnedScenario(input: PinInput): PinOutput {
       ? undefined
       : clean(input.conversation.finalResponse);
 
+  // Free text from the source passes through `clean`, not just the turns. Run,
+  // trace and scenario ids are Pupil's own handles and stay verbatim so the pin
+  // remains traceable (a timestamp-like id would otherwise match the phone rule).
+  const sourceId = input.source.id;
+  const sourceScenarioId = input.source.scenarioId;
   const pinnedFrom: Record<string, unknown> = {
-    [input.source.kind === "run" ? "runId" : "traceId"]: input.source.id,
-    ...(input.source.scenarioId !== undefined && { scenarioId: input.source.scenarioId }),
-    ...(input.source.traceUrl !== undefined && { traceUrl: input.source.traceUrl }),
+    [input.source.kind === "run" ? "runId" : "traceId"]: sourceId,
+    ...(sourceScenarioId !== undefined && { scenarioId: sourceScenarioId }),
+    ...(input.source.traceUrl !== undefined && { traceUrl: clean(input.source.traceUrl) }),
   };
+  const tools = (input.toolNames ?? []).map((name) => oneLine(clean(name)));
 
   const front = {
     id,
-    name: `Pinned ${input.source.kind}: ${input.source.scenarioId ?? input.source.id}`,
+    name: `Pinned ${input.source.kind}: ${sourceScenarioId ?? sourceId}`,
     description:
       "Regression case pinned from a real conversation. Review the turns, then replace the TODO stubs under expect with real assertions.",
     tags: ["pinned"],
@@ -116,7 +127,6 @@ export function buildPinnedScenario(input: PinInput): PinOutput {
     "  - type: contains",
     '    value: "<a fact the correct reply must state>"',
   );
-  const tools = input.toolNames ?? [];
   if (tools.length > 0) {
     stubs.push(`  # Tools the agent called: ${tools.join(", ")}`);
     stubs.push("  - type: tool_called");
@@ -133,7 +143,7 @@ export function buildPinnedScenario(input: PinInput): PinOutput {
   }
 
   const header = commentBlock([
-    `Pinned by \`pupil pin\` from ${input.source.kind} ${input.source.id}.`,
+    `Pinned by \`pupil pin\` from ${input.source.kind} ${oneLine(sourceId)}.`,
     input.redact
       ? "Obvious secrets and PII were redacted (best effort): read every turn before committing."
       : "Redaction was OFF (--no-redact): read every turn for secrets and PII before committing.",

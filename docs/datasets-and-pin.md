@@ -39,6 +39,8 @@ turns:
   unknown file format or unreadable file.
 - `pupil validate <file>` lists every generated id. Each scenario's `metadata.dataset` records the
   dataset path and row key.
+- **Limits and trust.** `dataset.path` must resolve (after symlinks) inside the scenario file's directory or the working directory. A dataset over 10,000 rows or 50 MB is refused. CSV quoting must be well formed: a stray quote or text after a closing quote is an error, and blank lines are skipped (quote `""` to keep an empty value in a single-column file). JSONL parse errors name the line, never its content.
+- `pupil pin` redacts turns, the observed reply, failure reasons, tool names and the trace URL. Run, trace and scenario ids are copied verbatim.
 - Every row is a full scenario run, so dataset size multiplies cost. Use tags and path arguments to
   select what to run.
 

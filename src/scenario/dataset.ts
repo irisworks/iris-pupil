@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
-import { dirname, extname, resolve } from "node:path";
+import { readFile, realpath, stat } from "node:fs/promises";
+import { dirname, extname, isAbsolute, relative, resolve } from "node:path";
 import { z } from "zod";
 import { isRecord } from "../core/json.js";
 import { PupilError } from "../core/types.js";
@@ -17,6 +17,10 @@ export const datasetSchema = z
 export type DatasetSpec = z.infer<typeof datasetSchema>;
 export type DatasetRow = Record<string, unknown>;
 
+/** Guards against a dataset that would silently fan out into an enormous run. */
+export const MAX_DATASET_ROWS = 10_000;
+export const MAX_DATASET_BYTES = 50 * 1024 * 1024;
+
 /** Keys of a scenario file that are never templated. */
 const UNTEMPLATED_KEYS = new Set(["id", "dataset", "driver"]);
 const PLACEHOLDER = /\{\{\s*([A-Za-z_][\w.-]*)\s*\}\}/g;
@@ -24,7 +28,10 @@ const WHOLE_PLACEHOLDER = /^\{\{\s*([A-Za-z_][\w.-]*)\s*\}\}$/;
 
 /**
  * RFC 4180 CSV: quoted fields, doubled quotes, newlines inside quotes, CRLF,
- * optional BOM. The first record is the header. A row with a different cell
+ * optional BOM. The first record is the header. Malformed quoting (a quote in
+ * the middle of an unquoted field, or text after a closing quote) is an error,
+ * not a guess. Fully blank lines are skipped, so a single-column file cannot
+ * represent an empty value unless it is quoted (`""`). A row with a different cell
  * count than the header is an error, never silently padded or truncated.
  */
 export function parseCsv(text: string, file?: string): DatasetRow[] {
@@ -34,10 +41,16 @@ export function parseCsv(text: string, file?: string): DatasetRow[] {
   let record: string[] = [];
   let inQuotes = false;
   let sawContent = false;
+  let atFieldStart = true;
+  let closedQuote = false;
+  const malformed = (detail: string): PupilError =>
+    new PupilError(`Invalid CSV in ${file ?? "dataset"}: ${detail}`, { file });
 
   const endField = () => {
     record.push(field);
     field = "";
+    atFieldStart = true;
+    closedQuote = false;
   };
   const endRecord = () => {
     endField();
@@ -56,15 +69,26 @@ export function parseCsv(text: string, file?: string): DatasetRow[] {
           i++;
         } else {
           inQuotes = false;
+          closedQuote = true;
         }
       } else {
         field += char;
       }
       continue;
     }
-    if (char === '"' && field === "") {
+    if (char === '"') {
+      if (!atFieldStart) {
+        throw malformed(
+          closedQuote
+            ? `unexpected quote after a closing quote in record ${records.length + 1}`
+            : `stray quote inside an unquoted field in record ${records.length + 1}`,
+        );
+      }
       inQuotes = true;
+      atFieldStart = false;
       sawContent = true;
+    } else if (closedQuote && char !== "," && char !== "\n" && char !== "\r") {
+      throw malformed(`text after a closing quote in record ${records.length + 1}`);
     } else if (char === ",") {
       sawContent = true;
       endField();
@@ -73,6 +97,7 @@ export function parseCsv(text: string, file?: string): DatasetRow[] {
       endRecord();
     } else {
       sawContent = true;
+      atFieldStart = false;
       field += char;
     }
   }
@@ -117,11 +142,10 @@ export function parseJsonl(text: string, file?: string): DatasetRow[] {
     let value: unknown;
     try {
       value = JSON.parse(line);
-    } catch (error) {
+    } catch {
       throw new PupilError(
-        `Invalid JSONL in ${file ?? "dataset"}: line ${index + 1} is not valid JSON (${
-          error instanceof Error ? error.message : String(error)
-        })`,
+        // The parser's own message can quote the offending text; keep dataset content out of errors.
+        `Invalid JSONL in ${file ?? "dataset"}: line ${index + 1} is not valid JSON`,
         { file },
       );
     }
@@ -152,10 +176,19 @@ export async function loadDatasetRows(
   scenarioFile: string,
 ): Promise<DatasetRow[]> {
   const datasetFile = resolve(dirname(scenarioFile), spec.path);
+  await assertDatasetInsideProject(datasetFile, scenarioFile, spec.path);
   let text: string;
   try {
+    const { size } = await stat(datasetFile);
+    if (size > MAX_DATASET_BYTES) {
+      throw new PupilError(
+        `Dataset ${datasetFile} is ${size} bytes; the limit is ${MAX_DATASET_BYTES}. Split it into several files.`,
+        { file: scenarioFile, path: "dataset.path" },
+      );
+    }
     text = await readFile(datasetFile, "utf-8");
   } catch (error) {
+    if (error instanceof PupilError) throw error;
     throw new PupilError(
       `Failed to read dataset ${datasetFile} (dataset.path of ${scenarioFile}): ${
         error instanceof Error ? error.message : String(error)
@@ -173,7 +206,45 @@ export async function loadDatasetRows(
       path: "dataset.path",
     });
   }
+  if (rows.length > MAX_DATASET_ROWS) {
+    throw new PupilError(
+      `Dataset ${datasetFile} has ${rows.length} rows; the limit is ${MAX_DATASET_ROWS} (every row is a full scenario run). Split it or sample it.`,
+      { file: scenarioFile, path: "dataset.path" },
+    );
+  }
   return rows;
+}
+
+function isInside(root: string, target: string): boolean {
+  const rel = relative(root, target);
+  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+}
+
+/**
+ * A dataset must live under the scenario file's directory or the working
+ * directory (the project root when run from it), after resolving symlinks, so a
+ * scenario cannot read `/etc/passwd` or `~/.ssh/...` into prompts and errors.
+ * A missing file is left for the read to report.
+ */
+async function assertDatasetInsideProject(
+  datasetFile: string,
+  scenarioFile: string,
+  specPath: string,
+): Promise<void> {
+  let real: string;
+  try {
+    real = await realpath(datasetFile);
+  } catch {
+    return;
+  }
+  const roots = await Promise.all(
+    [dirname(scenarioFile), process.cwd()].map((root) => realpath(root).catch(() => root)),
+  );
+  if (roots.some((root) => isInside(root, real))) return;
+  throw new PupilError(
+    `dataset.path "${specPath}" in ${scenarioFile} resolves outside the scenario directory and the working directory; move the dataset into the project`,
+    { file: scenarioFile, path: "dataset.path" },
+  );
 }
 
 function lookup(row: DatasetRow, column: string): unknown {

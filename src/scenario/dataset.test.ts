@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { PupilError } from "../core/types.js";
-import { parseCsv, parseJsonl, rowKey } from "./dataset.js";
+import { MAX_DATASET_ROWS, parseCsv, parseJsonl, rowKey } from "./dataset.js";
 import { loadScenarioFile, loadScenarioFileAll, loadScenarios } from "./loader.js";
 
 let dir: string | undefined;
@@ -36,6 +36,13 @@ describe("parseCsv", () => {
       { a: "x, y", b: 'line1\nline "2"' },
       { a: "", b: "z" },
     ]);
+  });
+
+  it("rejects stray quotes and text after a closing quote instead of guessing", () => {
+    expect(() => parseCsv('a,b\n1,x"y\n')).toThrow(/stray quote/);
+    expect(() => parseCsv('a,b\n"1"x,2\n')).toThrow(/text after a closing quote/);
+    expect(() => parseCsv('a,b\n1, "2"\n')).toThrow(/stray quote/);
+    expect(parseCsv('a,b\n"",""\n')).toEqual([{ a: "", b: "" }]);
   });
 
   it("rejects ragged rows, duplicate headers and unterminated quotes", () => {
@@ -119,6 +126,41 @@ assertions:
     const [scenario] = await loadScenarioFileAll(join(root, "s.yaml"));
     expect(scenario.turns[0].user).toBe("a 3");
     expect(scenario.expect.assertions[0]).toMatchObject({ equals: 3 });
+  });
+
+  it("rejects a dataset path outside the scenario directory and the working directory", async () => {
+    const root = await fixture({
+      "project/s.yaml": template("dataset: { path: ../outside/d.csv }\n"),
+      "outside/d.csv": "question,answer\na,b\n",
+    });
+    await expect(loadScenarioFileAll(join(root, "project", "s.yaml"))).rejects.toThrow(
+      /resolves outside the scenario directory/,
+    );
+  });
+
+  it("rejects a dataset with more rows than the limit", async () => {
+    const lines = Array.from(
+      { length: MAX_DATASET_ROWS + 1 },
+      (_, i) => `{"question":"q${i}","answer":"a"}`,
+    );
+    const root = await fixture({
+      "faq.yaml": template("dataset: { path: faq.jsonl }\n"),
+      "faq.jsonl": `${lines.join("\n")}\n`,
+    });
+    await expect(loadScenarioFileAll(join(root, "faq.yaml"))).rejects.toThrow(/the limit is/);
+  });
+
+  it("does not echo dataset content in a JSONL parse error", async () => {
+    const error = (() => {
+      try {
+        parseJsonl("root:x:0:0:secret-text\n", "d.jsonl");
+      } catch (caught) {
+        return caught as Error;
+      }
+      throw new Error("expected throw");
+    })();
+    expect(error.message).toMatch(/line 1 is not valid JSON/);
+    expect(error.message).not.toContain("secret-text");
   });
 
   it("fails loudly on an empty dataset", async () => {

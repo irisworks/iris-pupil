@@ -122,6 +122,21 @@ describe("buildPinnedScenario", () => {
     expect(scenario.metadata.pinnedFrom).toEqual({ traceId: "abc123def4567890" });
   });
 
+  it("cannot be made to emit YAML by a tool name or id containing line breaks", () => {
+    const out = buildPinnedScenario({
+      source: { kind: "trace", id: "t\nevil: 1", traceUrl: "https://x/?token=abcd1234efgh" },
+      conversation,
+      toolNames: ["a\nexpect: {evil: true}", "b\u2028top: 1"],
+      redact: true,
+    });
+    for (const line of out.yaml.split(/\r\n|[\n\r\u2028\u2029]/)) {
+      expect(line).not.toMatch(/^(expect: \{evil|evil: 1|top: 1)/);
+    }
+    const scenario = normalizeScenario(parse(out.yaml));
+    expect(scenario.expect.assertions).toEqual([]);
+    expect(out.yaml).not.toContain("abcd1234efgh");
+  });
+
   it("keeps text as is with redaction off, and honors a custom id", () => {
     const out = buildPinnedScenario({
       source: { kind: "trace", id: "t" },
