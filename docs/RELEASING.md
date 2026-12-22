@@ -30,9 +30,12 @@ is used, nothing is published.
   scope, and store it as the repository secret **`NPM_TOKEN`** (Settings → Secrets and variables →
   Actions). The token is never written to a file.
 - Required: create a GitHub environment named `npm-publish` (Settings → Environments), restrict
-  its deployment tags to `v*`, add required reviewers, and store `NPM_TOKEN` there as an
-  environment secret. The `publish` job uses this environment, so no one can publish without an
-  approval. Also add a tag protection rule (ruleset) for `v*` so only maintainers can create them.
+  its deployment refs to the tag rule `v*` **and the branch `main`**, add required reviewers, and
+  store `NPM_TOKEN` there as an environment secret. The `publish` job uses this environment, so no
+  one can publish without an approval. `main` must be allowed because the manual dry run executes
+  on `main`; with a tag-only rule GitHub rejects it ("Branch main is not allowed to deploy to
+  npm-publish") before any step runs. A manual run can only be a dry run (the workflow forces
+  `DRY_RUN=true` for `workflow_dispatch`), and it still waits for a reviewer's approval. Also add a tag protection rule (ruleset) for `v*` so only maintainers can create them.
 - Provenance needs the repository to be public (it is) and `id-token: write`, which the workflow
   sets.
 
@@ -53,18 +56,11 @@ is used, nothing is published.
 
 A bad release is fixed forward with a patch release; avoid `npm unpublish`.
 
-## First release: v0.4.0 (manual steps)
+## History
 
-`package.json` still says `0.1.0` and `CHANGELOG.md` already has a `0.4.0` section with a
-placeholder date. After the release-pipeline PR is merged:
-
-1. Add the `NPM_TOKEN` secret (see above).
-2. On a branch: `npm version 0.4.0 --no-git-tag-version`, replace `YYYY-MM-DD` in
-   `CHANGELOG.md`, run `npm run check`, open a PR and merge it.
-3. Optionally rehearse: Actions → Release → Run workflow with tag `v0.4.0`. It runs every check
-   against `main` and `npm publish --dry-run`; the tag does not need to exist and nothing is published.
-4. On the merge commit on `main`: `git tag v0.4.0 && git push origin v0.4.0`.
-5. Verify as in step 6 above.
+v0.4.0 (2026-12-16) was the first published release; the repository version had stayed at `0.1.0`
+until then, so there are no 0.1 to 0.3 releases. It followed the steps above, plus a dry run
+(Actions → Release → Run workflow) on `main` before the tag.
 
 ## Pinning a version in CI
 
